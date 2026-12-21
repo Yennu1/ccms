@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSidebar } from '../../contexts/SidebarContext'
 import { useMoney } from '../../contexts/CurrencyContext'
+import 'flag-icons/css/flag-icons.min.css'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -265,7 +266,7 @@ function CollectiveBadge() {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function DonationsPage() {
-  const { currencyCode, currencySymbol, formatMoney } = useMoney()
+  const { currencyCode, currencyFlagCode, currencySymbol, formatMoney } = useMoney()
   const navigate = useNavigate()
   const { user } = useAuth()
   const { isMobile } = useSidebar()
@@ -726,19 +727,11 @@ export function DonationsPage() {
         background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)',
         borderRadius: 999, marginBottom: 16,
       }}>
-        {currencyCode === 'GHS' ? (
-          <span style={{ width: 32, height: 32, borderRadius: '50%', overflow: 'hidden', flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
-            <span style={{ flex: 1, background: '#CE1126' }} />
-            <span style={{ flex: 1, background: '#FCD116', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <span style={{ color: '#000', fontSize: 11, lineHeight: 1 }}>★</span>
-            </span>
-            <span style={{ flex: 1, background: '#006B3F' }} />
-          </span>
-        ) : (
-          <span style={{ minWidth: 32, height: 32, padding: '0 8px', borderRadius: 999, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--dm-bg-tint)', color: '#4F6BED', fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, fontWeight: 600 }}>
-            {currencySymbol}
-          </span>
-        )}
+        <span
+          aria-hidden
+          className={`fi fis fi-${currencyFlagCode}`}
+          style={{ width: 32, height: 32, borderRadius: '50%', backgroundSize: 'cover', flexShrink: 0, boxShadow: 'inset 0 0 0 0.5px var(--dm-border)' }}
+        />
         <span style={{ fontFamily: "'Boldonse', 'Plus Jakarta Sans', system-ui, sans-serif", fontSize: 17, color: 'var(--dm-text-ink)', letterSpacing: '0.01em' }}>
           {currencyCode}
         </span>
