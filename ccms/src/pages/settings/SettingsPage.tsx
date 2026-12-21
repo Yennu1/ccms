@@ -6,6 +6,8 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useSettings } from '../../contexts/SettingsContext'
 import { useSidebar } from '../../contexts/SidebarContext'
 import { ROLE_LABELS } from '../../lib/constants'
+import { useCurrency } from '../../contexts/CurrencyContext'
+import { CURRENCIES } from '../../lib/currency'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1314,7 +1316,23 @@ function ProfileTab() {
 
 
 function GeneralTab({ orgId }: { orgId: string }) {
+  const { baseCurrency, country, canSetCurrency, refreshCurrency } = useCurrency()
   const [orgName, setOrgName] = useState('')
+  // null until the user picks something, so the saved value shows through
+  const [pickedCurrency, setPickedCurrency] = useState<string | null>(null)
+  const currency = pickedCurrency ?? baseCurrency
+  // Amounts are never converted, so the currency is fixed once any exist.
+  // The database enforces this too; null while still checking.
+  const [hasAmounts, setHasAmounts] = useState<boolean | null>(null)
+  const currencyEditable = canSetCurrency && hasAmounts === false
+
+  useEffect(() => {
+    Promise.all(['transactions', 'pledges', 'expenses'].map(table =>
+      supabase.from(table).select('id').eq('org_id', orgId).limit(1)
+    )).then(results => {
+      setHasAmounts(results.some(r => r.error || (r.data ?? []).length > 0))
+    })
+  }, [orgId])
   const [saving, setSaving] = useState(false)
 
   // Logo state
@@ -1337,9 +1355,13 @@ function GeneralTab({ orgId }: { orgId: string }) {
     const trimmed = orgName.trim()
     if (!trimmed) return
     setSaving(true)
-    const { error } = await supabase.from('organisations').update({ name: trimmed }).eq('id', orgId)
+    const { error } = await supabase.from('organisations').update({
+      name: trimmed,
+      ...(currency !== baseCurrency && { base_currency: currency }),
+    }).eq('id', orgId)
+    if (!error && currency !== baseCurrency) await refreshCurrency()
     setSaving(false)
-    if (error) { toast.error('Failed to update organisation') } else { toast.success('Organisation updated'); window.dispatchEvent(new CustomEvent('org-name-updated')) }
+    if (error) { toast.error(error.message.includes('currency') ? error.message : 'Failed to update organisation') } else { toast.success('Organisation updated'); window.dispatchEvent(new CustomEvent('org-name-updated')) }
   }
 
   function onPickLogo(e: React.ChangeEvent<HTMLInputElement>) {
@@ -1500,12 +1522,27 @@ function GeneralTab({ orgId }: { orgId: string }) {
 
       <div style={{ marginBottom: 16 }}>
         <label style={modalLabelStyle()}>Country</label>
-        <input type="text" value="Ghana" readOnly style={readOnly} />
+        <input type="text" value={country ?? 'Ghana'} readOnly style={readOnly} />
       </div>
 
       <div style={{ marginBottom: 16 }}>
-        <label style={modalLabelStyle()}>Currency</label>
-        <input type="text" value="GHS — Ghanaian Cedi" readOnly style={readOnly} />
+        <label htmlFor="org-currency" style={modalLabelStyle()}>Currency</label>
+        <select
+          id="org-currency"
+          value={currency}
+          onChange={e => setPickedCurrency(e.target.value)}
+          disabled={!currencyEditable}
+          style={currencyEditable ? { ...modalInputStyle(false), cursor: 'pointer' } : readOnly}
+        >
+          {CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+        </select>
+        {canSetCurrency && hasAmounts !== null && (
+          <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-muted)', marginTop: 6, lineHeight: 1.4 }}>
+            {hasAmounts
+              ? "Your church already has amounts recorded in this currency, so it can't be changed."
+              : "Used for every amount in Centry. You can't change it after recording your first gift, pledge or expense."}
+          </div>
+        )}
       </div>
 
       <div style={{ marginBottom: 28 }}>

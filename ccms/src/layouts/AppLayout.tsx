@@ -6,6 +6,7 @@ import { useSessionTimeout } from '../hooks/useSessionTimeout'
 import { SessionTimeoutWarning } from '../components/SessionTimeoutWarning'
 import { SidebarProvider, useSidebar } from '../contexts/SidebarContext'
 import { SettingsProvider } from '../contexts/SettingsContext'
+import { CurrencyProvider } from '../contexts/CurrencyContext'
 import { SettingsModal } from '../pages/settings/SettingsModal'
 
 function AppLayoutInner() {
@@ -63,10 +64,12 @@ function AppLayoutInner() {
 
 export function AppLayout() {
   return (
-    <SettingsProvider>
-      <SidebarProvider>
-        <AppLayoutInner />
-      </SidebarProvider>
-    </SettingsProvider>
+    <CurrencyProvider>
+      <SettingsProvider>
+        <SidebarProvider>
+          <AppLayoutInner />
+        </SidebarProvider>
+      </SettingsProvider>
+    </CurrencyProvider>
   )
 }

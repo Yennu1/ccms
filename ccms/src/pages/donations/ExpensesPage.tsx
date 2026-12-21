@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSidebar } from '../../contexts/SidebarContext'
+import { useMoney } from '../../contexts/CurrencyContext'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -53,10 +54,6 @@ function getCategoryStyle(categoryId: string | null) {
   let hash = 0
   for (let i = 0; i < str.length; i++) hash = str.charCodeAt(i) + ((hash << 5) - hash)
   return CATEGORY_PALETTE[Math.abs(hash) % CATEGORY_PALETTE.length]
-}
-
-function formatAmount(n: number) {
-  return `₵${n.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 function formatDate(dateStr: string) {
@@ -222,6 +219,7 @@ function SkeletonRow() {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function ExpensesPage() {
+  const { currencyCode, formatMoney } = useMoney()
   const navigate = useNavigate()
   const { user } = useAuth()
   const { isMobile, isTablet } = useSidebar()
@@ -392,7 +390,7 @@ export function ExpensesPage() {
     const XLSX = await import('xlsx')
     const rows = expenses.map(e => ({
       'Category': e.transaction_categories?.name ?? '—',
-      'Amount (GHS)': e.amount,
+      [`Amount (${currencyCode})`]: e.amount,
       'Payment Method': e.payment_method,
       'Date': e.expense_date,
       'Notes': e.notes ?? '—',
@@ -409,7 +407,7 @@ export function ExpensesPage() {
       toast.error('No expenses to export')
       return
     }
-    const headers = ['Category', 'Amount (GHS)', 'Payment Method', 'Date', 'Notes']
+    const headers = ['Category', `Amount (${currencyCode})`, 'Payment Method', 'Date', 'Notes']
     const rows = expenses.map(e => [
       e.transaction_categories?.name ?? '—',
       e.amount.toFixed(2),
@@ -505,7 +503,7 @@ export function ExpensesPage() {
           <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: '#6B7280' }}>
             {loading
               ? 'Loading…'
-              : `${formatAmount(totalThisMonth)} spent this month · ${thisMonthExpenses.length} expenses`
+              : `${formatMoney(totalThisMonth)} spent this month · ${thisMonthExpenses.length} expenses`
             }
           </div>
         </div>
@@ -581,21 +579,21 @@ export function ExpensesPage() {
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : isTablet ? '1fr 1fr' : 'repeat(3, 1fr)', gap: 16, marginBottom: 24 }}>
         <KpiCard
           label="Total This Month"
-          value={loading ? '—' : formatAmount(totalThisMonth)}
+          value={loading ? '—' : formatMoney(totalThisMonth)}
           delta={trendPct}
           sub="vs last month"
           accent="#4F6BED"
         />
         <KpiCard
           label="Total This Year"
-          value={loading ? '—' : formatAmount(totalThisYear)}
+          value={loading ? '—' : formatMoney(totalThisYear)}
           sub={yearRangeLabel}
           accent="#7B93F5"
         />
         <KpiCard
           label="Top Category"
           value={loading ? '—' : topCategory ? topCategory.name : 'No expenses yet'}
-          sub={loading || !topCategory ? undefined : `${formatAmount(topCategory.total)} · ${topCategoryPct}% of total spend`}
+          sub={loading || !topCategory ? undefined : `${formatMoney(topCategory.total)} · ${topCategoryPct}% of total spend`}
           accent="#C8964A"
         />
       </div>
@@ -722,7 +720,7 @@ export function ExpensesPage() {
                 </td>
                 <td style={{ padding: '0 18px', textAlign: 'right' }}>
                   <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: 'var(--dm-text-ink)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                    {formatAmount(e.amount)}
+                    {formatMoney(e.amount)}
                   </span>
                 </td>
                 <td style={{ padding: '0 18px' }}>
@@ -794,7 +792,7 @@ export function ExpensesPage() {
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
                     <CategoryPill categoryId={e.category_id} categoryName={e.transaction_categories?.name ?? ''} />
                     <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 14, fontWeight: 600, color: 'var(--dm-text-ink)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
-                      {formatAmount(e.amount)}
+                      {formatMoney(e.amount)}
                     </span>
                   </div>
                   <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

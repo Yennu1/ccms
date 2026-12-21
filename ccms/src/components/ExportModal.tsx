@@ -3,6 +3,7 @@ import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
+import { useMoney } from '../contexts/CurrencyContext'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -99,6 +100,7 @@ function ExportOption({ icon, label, sub, loading, onClick }: {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function ExportModal({ title, columns, rows, filename, onClose, insights }: ExportModalProps) {
+  const { toPdfText } = useMoney()
   const [loading, setLoading] = useState<ExportFormat | null>(null)
 
   function exportCsv() {
@@ -146,7 +148,7 @@ export function ExportModal({ title, columns, rows, filename, onClose, insights 
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(9)
       doc.setTextColor(55, 65, 81)
-      const summaryLines = doc.splitTextToSize(insights.summary.replace(/₵/g, 'GHS '), 180)
+      const summaryLines = doc.splitTextToSize(toPdfText(insights.summary), 180)
       doc.text(summaryLines, 14, cursorY)
       cursorY += summaryLines.length * 4.5 + 3
 
@@ -154,7 +156,7 @@ export function ExportModal({ title, columns, rows, filename, onClose, insights 
         doc.setFont('helvetica', 'italic')
         doc.setFontSize(9)
         doc.setTextColor(79, 107, 237)
-        const trendLines = doc.splitTextToSize(insights.trend.replace(/₵/g, 'GHS '), 180)
+        const trendLines = doc.splitTextToSize(toPdfText(insights.trend), 180)
         doc.text(trendLines, 14, cursorY)
         cursorY += trendLines.length * 4.5 + 4
       }
@@ -169,7 +171,7 @@ export function ExportModal({ title, columns, rows, filename, onClose, insights 
         doc.setFontSize(8.5)
         doc.setTextColor(120, 53, 15)
         insights.flags.forEach(flag => {
-          const flagLines = doc.splitTextToSize(`•  ${flag.replace(/₵/g, 'GHS ')}`, 178)
+          const flagLines = doc.splitTextToSize(`•  ${toPdfText(flag)}`, 178)
           doc.text(flagLines, 16, cursorY)
           cursorY += flagLines.length * 4.2 + 1.5
         })
@@ -185,7 +187,7 @@ export function ExportModal({ title, columns, rows, filename, onClose, insights 
     autoTable(doc, {
       startY: cursorY,
       head: [columns],
-      body: rows.map(r => r.map(v => v === null || v === undefined ? '' : String(v).replace(/₵/g, 'GHS '))),
+      body: rows.map(r => r.map(v => v === null || v === undefined ? '' : toPdfText(String(v)))),
       styles: { fontSize: 8, cellPadding: 3, font: 'helvetica' },
       headStyles: { fillColor: [27, 35, 82], textColor: 255, fontStyle: 'bold' },
       alternateRowStyles: { fillColor: [249, 250, 251] },

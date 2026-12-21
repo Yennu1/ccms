@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useSidebar } from '../../contexts/SidebarContext'
 import { MemberAvatar } from '../../components/MemberAvatar'
 import { PledgeDetailPanel, type PledgePanelData } from '../../components/PledgeDetailPanel'
+import { useMoney } from '../../contexts/CurrencyContext'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -41,10 +42,6 @@ const STATUS_META: Record<PledgeStatus, { label: string; dot: string }> = {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function formatAmount(n: number) {
-  return `₵${n.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
 function formatFullDate(dateStr: string | null) {
   if (!dateStr) return '—'
   try {
@@ -65,6 +62,7 @@ function formatFullDate(dateStr: string | null) {
  * The bar itself caps visually at 100%.
  */
 function ProgressBar({ paid, total }: { paid: number; total: number }) {
+  const { formatMoney } = useMoney()
   const rawPct = total > 0 ? (paid / total) * 100 : 0
   const displayPct = Math.min(100, rawPct)
   const isOverflow = rawPct > 100
@@ -85,7 +83,7 @@ function ProgressBar({ paid, total }: { paid: number; total: number }) {
         fontFamily: "'IBM Plex Mono', monospace",
         fontSize: 12, color: 'var(--dm-text-ink)', fontWeight: 500,
       }}>
-        {formatAmount(paid)} / {formatAmount(total)} · {Math.round(rawPct)}%
+        {formatMoney(paid)} / {formatMoney(total)} · {Math.round(rawPct)}%
       </div>
     </div>
   )
@@ -199,6 +197,7 @@ function menuItemStyle(): React.CSSProperties {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function PledgesPage() {
+  const { formatMoney } = useMoney()
   const navigate = useNavigate()
   const { user } = useAuth()
   const { isMobile, isTablet } = useSidebar()
@@ -387,8 +386,8 @@ export function PledgesPage() {
       {/* Summary cards */}
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : isTablet ? '1fr 1fr' : 'repeat(4, 1fr)', gap: 14, marginBottom: 20 }}>
         {[
-          { label: 'Total Pledged',  value: loading ? '—' : formatAmount(totalPledged),  sub: `${pledges.length} pledges` },
-          { label: 'Total Paid',     value: loading ? '—' : formatAmount(totalPaid),     sub: totalPledged > 0 ? `${Math.round((totalPaid / totalPledged) * 100)}% of pledges` : '—' },
+          { label: 'Total Pledged',  value: loading ? '—' : formatMoney(totalPledged),  sub: `${pledges.length} pledges` },
+          { label: 'Total Paid',     value: loading ? '—' : formatMoney(totalPaid),     sub: totalPledged > 0 ? `${Math.round((totalPaid / totalPledged) * 100)}% of pledges` : '—' },
           { label: 'Active Pledges', value: loading ? '—' : String(activePledges),        sub: 'In progress' },
           { label: 'Overdue',        value: loading ? '—' : String(overduePledges),       sub: 'Need follow-up' },
         ].map(c => (

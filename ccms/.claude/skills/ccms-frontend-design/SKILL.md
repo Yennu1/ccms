@@ -25,7 +25,7 @@ Never introduce new brand colors. Semantic colors (success green, error red, war
 |---|---|
 | Plus Jakarta Sans | Headings and display text |
 | IBM Plex Sans | Body text, UI labels, buttons, form fields |
-| IBM Plex Mono | Member IDs, amounts (GH₵), dates, reference numbers — anything tabular/numeric |
+| IBM Plex Mono | Member IDs, amounts, dates, reference numbers — anything tabular/numeric |
 
 Any monetary amount, ID, or date rendered in a table or card uses IBM Plex Mono. No exceptions — it is a CCMS signature.
 
@@ -63,7 +63,8 @@ Before debugging ANY UI issue, ask the user:
 ## 5. Tone of the UI
 
 - Clarity over cleverness: church volunteers must never guess what a button does
-- Ghanaian context: currency is GH₵; date format DD/MM/YYYY; MoMo is a first-class payment concept
+- Money: format every amount with `useMoney()` from `src/contexts/CurrencyContext.tsx`; never hardcode ₵ or GHS
+- Ghanaian context: default currency is GH₵; date format DD/MM/YYYY; MoMo is a first-class payment concept
 - Empty states always explain what the section is for and how to add the first record
 - Loading states for anything hitting Supabase; no unexplained blank panels
 

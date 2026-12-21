@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSidebar } from '../../contexts/SidebarContext'
+import { useMoney } from '../../contexts/CurrencyContext'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -69,10 +70,6 @@ function getAvatarColor(firstName: string, lastName: string) {
   let hash = 0
   for (let i = 0; i < str.length; i++) hash = str.charCodeAt(i) + ((hash << 5) - hash)
   return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length]
-}
-
-function formatAmount(n: number) {
-  return `₵${n.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 function getCategoryKey(name: string): Category {
@@ -268,6 +265,7 @@ function CollectiveBadge() {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function DonationsPage() {
+  const { currencyCode, currencySymbol, formatMoney } = useMoney()
   const navigate = useNavigate()
   const { user } = useAuth()
   const { isMobile } = useSidebar()
@@ -503,7 +501,7 @@ export function DonationsPage() {
         : 'Anonymous',
       'Member No': tx.member?.member_number ?? '—',
       'Category': tx.transaction_categories?.name ?? '—',
-      'Amount (GHS)': tx.amount,
+      [`Amount (${currencyCode})`]: tx.amount,
       'Payment Method': tx.payment_method,
       'Reference': tx.reference_number ?? '—',
       'Branch': tx.branches?.name ?? '—',
@@ -524,7 +522,7 @@ export function DonationsPage() {
 
     const headers = [
       'Date', 'Member Name', 'Member No',
-      'Category', 'Amount (GHS)', 'Payment Method',
+      'Category', `Amount (${currencyCode})`, 'Payment Method',
       'Reference', 'Branch', 'Recorded By'
     ]
 
@@ -649,7 +647,7 @@ export function DonationsPage() {
           <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: '#6B7280' }}>
             {loading
               ? 'Loading…'
-              : `${formatAmount(totalThisMonth)} collected this month · ${thisMonthTx.length} transactions`
+              : `${formatMoney(totalThisMonth)} collected this month · ${thisMonthTx.length} transactions`
             }
           </div>
         </div>
@@ -728,15 +726,21 @@ export function DonationsPage() {
         background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)',
         borderRadius: 999, marginBottom: 16,
       }}>
-        <span style={{ width: 32, height: 32, borderRadius: '50%', overflow: 'hidden', flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
-          <span style={{ flex: 1, background: '#CE1126' }} />
-          <span style={{ flex: 1, background: '#FCD116', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <span style={{ color: '#000', fontSize: 11, lineHeight: 1 }}>★</span>
+        {currencyCode === 'GHS' ? (
+          <span style={{ width: 32, height: 32, borderRadius: '50%', overflow: 'hidden', flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
+            <span style={{ flex: 1, background: '#CE1126' }} />
+            <span style={{ flex: 1, background: '#FCD116', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <span style={{ color: '#000', fontSize: 11, lineHeight: 1 }}>★</span>
+            </span>
+            <span style={{ flex: 1, background: '#006B3F' }} />
           </span>
-          <span style={{ flex: 1, background: '#006B3F' }} />
-        </span>
+        ) : (
+          <span style={{ minWidth: 32, height: 32, padding: '0 8px', borderRadius: 999, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--dm-bg-tint)', color: '#4F6BED', fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, fontWeight: 600 }}>
+            {currencySymbol}
+          </span>
+        )}
         <span style={{ fontFamily: "'Boldonse', 'Plus Jakarta Sans', system-ui, sans-serif", fontSize: 17, color: 'var(--dm-text-ink)', letterSpacing: '0.01em' }}>
-          GHS
+          {currencyCode}
         </span>
       </div>
 
@@ -779,7 +783,7 @@ export function DonationsPage() {
                 fontWeight: 600, fontSize: 'clamp(28px, 3.4vw, 44px)', letterSpacing: '-0.025em', lineHeight: 1,
                 fontVariantNumeric: 'tabular-nums',
               }}>
-                {loading ? '—' : incomeHidden ? '₵ • • • • •' : formatAmount(totalIncome)}
+                {loading ? '—' : incomeHidden ? `${currencySymbol} • • • • •` : formatMoney(totalIncome)}
               </span>
               <button
                 onClick={toggleIncomeHidden}
@@ -837,7 +841,7 @@ export function DonationsPage() {
               fontVariantNumeric: 'tabular-nums',
               color: periodIsSurplus ? 'var(--dm-text-ink)' : '#DC2626',
             }}>
-              {loading ? '—' : `${periodIsSurplus ? '' : '−'}${formatAmount(Math.abs(periodNetFlow))}`}
+              {loading ? '—' : `${periodIsSurplus ? '' : '−'}${formatMoney(Math.abs(periodNetFlow))}`}
             </div>
             <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-muted)', marginTop: 5 }}>
               Income − expenses
@@ -867,7 +871,7 @@ export function DonationsPage() {
               fontWeight: 600, fontSize: 28, letterSpacing: '-0.02em', color: 'var(--dm-text-ink)', lineHeight: 1.1,
               fontVariantNumeric: 'tabular-nums',
             }}>
-              {loading ? '—' : formatAmount(offeringTotal)}
+              {loading ? '—' : formatMoney(offeringTotal)}
             </div>
             <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-muted)', marginTop: 5 }}>
               Individual + collective
@@ -895,7 +899,7 @@ export function DonationsPage() {
               fontWeight: 600, fontSize: 28, letterSpacing: '-0.02em', color: 'var(--dm-text-ink)', lineHeight: 1.1,
               fontVariantNumeric: 'tabular-nums',
             }}>
-              {loading ? '—' : secondHighest ? formatAmount(secondHighest.total) : '₵0.00'}
+              {loading ? '—' : formatMoney(secondHighest?.total ?? 0)}
             </div>
             <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-muted)', marginTop: 5 }}>
               2nd highest income
@@ -924,7 +928,7 @@ export function DonationsPage() {
               fontWeight: 600, fontSize: 28, letterSpacing: '-0.02em', color: 'var(--dm-text-ink)', lineHeight: 1.1,
               fontVariantNumeric: 'tabular-nums',
             }}>
-              {loading ? '—' : thirdHighest ? formatAmount(thirdHighest.total) : '₵0.00'}
+              {loading ? '—' : formatMoney(thirdHighest?.total ?? 0)}
             </div>
             <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-muted)', marginTop: 5 }}>
               3rd highest income
@@ -1101,7 +1105,7 @@ export function DonationsPage() {
                   </td>
                   <td style={{ padding: '0 18px', textAlign: 'right' }}>
                     <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: 'var(--dm-text-ink)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-                      {formatAmount(t.amount)}
+                      {formatMoney(t.amount)}
                     </span>
                   </td>
                   <td style={{ padding: '0 18px' }}>
@@ -1191,7 +1195,7 @@ export function DonationsPage() {
                         </div>
                       </div>
                       <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 14, fontWeight: 600, color: 'var(--dm-text-ink)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
-                        {formatAmount(t.amount)}
+                        {formatMoney(t.amount)}
                       </span>
                     </div>
                     <div style={{ marginTop: 10, paddingTop: 10, borderTop: '0.5px solid var(--dm-border-soft)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>

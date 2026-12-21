@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
+import { useMoney } from '../../contexts/CurrencyContext'
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -27,6 +28,7 @@ interface DbCategory { id: string; name: string }
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function EditPledgePage() {
+  const { amountStep, currencySymbol, symbolInset } = useMoney()
   const navigate    = useNavigate()
   const { id }      = useParams<{ id: string }>()
   const { user }    = useAuth()
@@ -335,16 +337,16 @@ export function EditPledgePage() {
                     position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)',
                     fontFamily: "'IBM Plex Mono', monospace",
                     fontSize: 16, fontWeight: 500, color: '#9CA3AF', pointerEvents: 'none',
-                  }}>₵</span>
+                  }}>{currencySymbol}</span>
                   <input
                     className="ep-input"
                     type="number"
                     min="0"
-                    step="0.01"
+                    step={amountStep}
                     placeholder="0.00"
                     {...register('total_amount', { valueAsNumber: true })}
                     style={{
-                      ...inputBase, paddingLeft: 28,
+                      ...inputBase, paddingLeft: symbolInset(16),
                       fontFamily: "'IBM Plex Mono', monospace",
                       fontSize: 16, fontWeight: 600,
                     }}

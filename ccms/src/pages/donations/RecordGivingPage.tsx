@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
+import { useMoney } from '../../contexts/CurrencyContext'
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -85,6 +86,7 @@ function formatEventDate(dateStr: string) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function RecordGivingPage() {
+  const { amountStep, currencySymbol, formatMoney, symbolInset } = useMoney()
   const navigate = useNavigate()
   const { user } = useAuth()
 
@@ -198,7 +200,6 @@ export function RecordGivingPage() {
       member_id:        data.is_collective ? null : (data.is_anonymous ? null : (data.member_id || null)),
       category_id,
       amount:           data.amount,
-      currency:         'GHS',
       payment_method:   data.is_collective ? 'cash' : data.payment_method,
       event_id:         data.event_id || null,
       transaction_date: data.transaction_date,
@@ -468,15 +469,15 @@ export function RecordGivingPage() {
 
               <label style={fieldLabel}>Amount</label>
               <div style={{ position: 'relative', marginBottom: errors.amount ? 4 : isCollective ? 0 : 20 }}>
-                <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontFamily: "'IBM Plex Mono', monospace", fontSize: 18, fontWeight: 500, color: '#9CA3AF', pointerEvents: 'none' }}>₵</span>
+                <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', fontFamily: "'IBM Plex Mono', monospace", fontSize: 18, fontWeight: 500, color: '#9CA3AF', pointerEvents: 'none' }}>{currencySymbol}</span>
                 <input
                   className="rg-input"
                   type="number"
                   min="0"
-                  step="0.01"
+                  step={amountStep}
                   placeholder="0.00"
                   {...register('amount', { valueAsNumber: true })}
-                  style={{ ...inputBase, height: 50, paddingLeft: 30, fontFamily: "'IBM Plex Mono', monospace", fontSize: 22, fontWeight: 600, color: '#111827', letterSpacing: '-0.01em' }}
+                  style={{ ...inputBase, height: 50, paddingLeft: symbolInset(18), fontFamily: "'IBM Plex Mono', monospace", fontSize: 22, fontWeight: 600, color: '#111827', letterSpacing: '-0.01em' }}
                 />
               </div>
               {errors.amount && <div style={{ ...errorStyle, marginBottom: isCollective ? 0 : 16 }}>{errors.amount.message}</div>}
@@ -628,7 +629,7 @@ export function RecordGivingPage() {
                     {isCollective ? 'Collective Offering Receipt' : 'Contribution Receipt'}
                   </div>
                   <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 700, fontSize: 30, color: '#111827', letterSpacing: '-0.02em', lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
-                    {amountValue && amountValue > 0 ? `₵${amountValue.toLocaleString('en-GH', { minimumFractionDigits: 2 })}` : '₵0.00'}
+                    {formatMoney(amountValue && amountValue > 0 ? amountValue : 0)}
                   </div>
                   <div style={{ marginTop: 8 }}>
                     {isCollective ? (

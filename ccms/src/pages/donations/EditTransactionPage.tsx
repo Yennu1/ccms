@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
+import { useMoney } from '../../contexts/CurrencyContext'
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -66,6 +67,7 @@ function getCatStyle(name: string) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function EditTransactionPage() {
+  const { amountStep, currencySymbol, formatMoney, symbolInset } = useMoney()
   const navigate = useNavigate()
   const { id }   = useParams<{ id: string }>()
   const { user } = useAuth()
@@ -469,16 +471,16 @@ export function EditTransactionPage() {
                   position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)',
                   fontFamily: "'IBM Plex Mono', monospace",
                   fontSize: 18, fontWeight: 500, color: '#9CA3AF', pointerEvents: 'none',
-                }}>₵</span>
+                }}>{currencySymbol}</span>
                 <input
                   className="et-input"
                   type="number"
                   min="0"
-                  step="0.01"
+                  step={amountStep}
                   placeholder="0.00"
                   {...register('amount', { valueAsNumber: true })}
                   style={{
-                    ...inputBase, height: 50, paddingLeft: 30,
+                    ...inputBase, height: 50, paddingLeft: symbolInset(18),
                     fontFamily: "'IBM Plex Mono', monospace",
                     fontSize: 22, fontWeight: 600, color: '#111827',
                   }}
@@ -605,8 +607,8 @@ export function EditTransactionPage() {
                     fontVariantNumeric: 'tabular-nums',
                   }}>
                     {watch('amount') > 0
-                      ? `₵${watch('amount').toLocaleString('en-GH', { minimumFractionDigits: 2 })}`
-                      : '₵0.00'}
+                      ? formatMoney(watch('amount'))
+                      : formatMoney(0)}
                   </div>
                   {activeCatStyle && (
                     <div style={{ marginTop: 8 }}>
