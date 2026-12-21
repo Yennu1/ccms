@@ -9,6 +9,7 @@ import {
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSidebar } from '../../contexts/SidebarContext'
+import { useMoney } from '../../contexts/CurrencyContext'
 
 function useElementWidth(ref: React.RefObject<HTMLDivElement | null>): number {
   const [width, setWidth] = React.useState(0)
@@ -44,12 +45,6 @@ const AP = [
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function fGHS(n: number) {
-  return `₵${n.toLocaleString('en-GH', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
-}
-function fGHSFull(n: number) {
-  return `₵${n.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
 function greeting(name: string) {
   const h = new Date().getHours()
   return `Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, ${name.split(' ')[0]}`
@@ -139,11 +134,12 @@ function KpiCard({ label, value, sub, delta: d }: {
 }
 
 function GivingTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ value: number }>; label?: string }) {
+  const { formatMoney } = useMoney()
   if (!active || !payload?.length) return null
   return (
     <div style={{ background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)', borderRadius: 8, padding: '10px 14px', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }}>
       <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11, color: 'var(--dm-text-secondary)', marginBottom: 3 }}>{monthLabel(label ?? '')}</div>
-      <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: 'var(--dm-text-ink)', fontWeight: 600 }}>{fGHSFull(payload[0]?.value ?? 0)}</div>
+      <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: 'var(--dm-text-ink)', fontWeight: 600 }}>{formatMoney(payload[0]?.value ?? 0)}</div>
     </div>
   )
 }
@@ -161,6 +157,7 @@ function AttTooltip({ active, payload, label }: { active?: boolean; payload?: Ar
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function DashboardPage() {
+  const { formatMoney, formatMoneyAxis, formatMoneyWhole } = useMoney()
   const { user } = useAuth()
   const { isMobile, isTablet } = useSidebar()
   const navigate = useNavigate()
@@ -522,7 +519,7 @@ const givingPeriodLabel = givingPeriod === 'CUSTOM'
           <>
             <KpiCard label="Total Members" value={totalMembers.toLocaleString()} sub={`+${newThisMonth} this month`} delta={null} />
             <KpiCard label="Active Members" value={`${activePct}%`} sub={`${activeMembers.toLocaleString()} active`} delta={activeDelta} />
-            <KpiCard label="Giving This Month" value={fGHS(givingThisMonth)} sub={`Last month: ${fGHS(givingLastMonth)}`} delta={givingDelta} />
+            <KpiCard label="Giving This Month" value={formatMoneyWhole(givingThisMonth)} sub={`Last month: ${formatMoneyWhole(givingLastMonth)}`} delta={givingDelta} />
             <KpiCard label="Avg Attendance Rate" value={avgAttRate !== null ? `${avgAttRate}%` : '—'} sub="Last 4 Sundays" delta={null} />
             <KpiCard label="Events This Month" value={eventsThisMonth.toLocaleString()} sub="Scheduled &amp; completed" delta={null}/>
 
@@ -539,7 +536,7 @@ const givingPeriodLabel = givingPeriod === 'CUSTOM'
           <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'center', justifyContent: 'space-between', gap: isMobile ? 10 : 0, marginBottom: 14 }}>
             <div>
               <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 14, color: 'var(--dm-text-ink)' }}>Giving Trend</div>
-              <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: 'var(--dm-text-muted)', marginTop: 2 }}>{fGHSFull(givingTotal)} · {givingPeriodLabel}</div>
+              <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: 'var(--dm-text-muted)', marginTop: 2 }}>{formatMoney(givingTotal)} · {givingPeriodLabel}</div>
             </div>
             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
               {(['3M', '6M', '12M', 'YTD', 'CUSTOM'] as const).map(p => (
@@ -561,7 +558,7 @@ const givingPeriodLabel = givingPeriod === 'CUSTOM'
             <LineChart width={givingTrendWidth} height={200} data={filteredGiving} margin={{ top: 4, right: 8, bottom: 4, left: 8 }}>
               <CartesianGrid stroke="var(--dm-chart-grid)" strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="month" tickFormatter={monthLabel} tick={{ fontSize: 10, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} />
-              <YAxis domain={[0, givingCeiling]} ticks={givingTicks} tickFormatter={(v: number) => `₵${(v / 1000).toFixed(0)}k`} tick={{ fontSize: 10, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={48} />
+              <YAxis domain={[0, givingCeiling]} ticks={givingTicks} tickFormatter={(v: number) => formatMoneyAxis(v)} tick={{ fontSize: 10, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={48} />
               <Tooltip content={<GivingTooltip />} />
               <Line type="monotone" dataKey="total" stroke="#4F6BED" strokeWidth={2} dot={givingPeriod === 'CUSTOM' ? { r: 4, fill: '#4F6BED' } : false} activeDot={{ r: 4, fill: '#4F6BED' }} isAnimationActive={false} />
             </LineChart>
@@ -579,11 +576,11 @@ const givingPeriodLabel = givingPeriod === 'CUSTOM'
                     <Pie data={catBreakdown} cx="50%" cy="50%" innerRadius={42} outerRadius={60} dataKey="total" paddingAngle={2}>
                       {catBreakdown.map((_, i) => <Cell key={i} fill={DONUT_COLORS[i % DONUT_COLORS.length]} />)}
                     </Pie>
-                    <Tooltip formatter={(v: number) => fGHSFull(v)} />
+                    <Tooltip formatter={(v: number) => formatMoney(v)} />
                   </PieChart>
                 </ResponsiveContainer>
                 <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
-                  <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, fontWeight: 600, color: 'var(--dm-text-ink)' }}>{fGHS(donutTotal)}</div>
+                  <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, fontWeight: 600, color: 'var(--dm-text-ink)' }}>{formatMoneyWhole(donutTotal)}</div>
                   <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 10, color: 'var(--dm-text-muted)' }}>total</div>
                 </div>
               </div>
@@ -662,7 +659,7 @@ const givingPeriodLabel = givingPeriod === 'CUSTOM'
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11, color: 'var(--dm-text-muted)', textTransform: 'uppercase' }}>Giving (this month)</span>
-                        <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: 'var(--dm-text-secondary)' }}>{fGHS(Number(b.monthly_giving))}</span>
+                        <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: 'var(--dm-text-secondary)' }}>{formatMoneyWhole(Number(b.monthly_giving))}</span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11, color: 'var(--dm-text-muted)', textTransform: 'uppercase' }}>Attendance</span>
@@ -696,7 +693,7 @@ const givingPeriodLabel = givingPeriod === 'CUSTOM'
                       <div style={{ flex: 1, height: 6, borderRadius: 3, background: 'var(--dm-bg-muted)' }}>
                         <div style={{ height: 6, borderRadius: 3, background: '#C8964A', width: `${pct(Number(b.monthly_giving), maxGiving)}%` }} />
                       </div>
-                      <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: 'var(--dm-text-secondary)', minWidth: 50, textAlign: 'right' }}>{fGHS(Number(b.monthly_giving))}</span>
+                      <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: 'var(--dm-text-secondary)', minWidth: 50, textAlign: 'right' }}>{formatMoneyWhole(Number(b.monthly_giving))}</span>
                     </div>
                   </div>
                   <div>
@@ -782,7 +779,7 @@ const givingPeriodLabel = givingPeriod === 'CUSTOM'
               <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: 'var(--dm-text-ink)' }}>Top Givers This Month</div>
               <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-muted)' }}>Top 25 by giving</div>
             </div>
-            <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontWeight: 700, fontSize: 18, color: '#22C55E' }}>{loadingQuick ? '—' : fGHS(topGiversTotal)}</div>
+            <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontWeight: 700, fontSize: 18, color: '#22C55E' }}>{loadingQuick ? '—' : formatMoneyWhole(topGiversTotal)}</div>
           </div>
           {!loadingQuick && sundayEvent && (
             <div style={{ marginTop: 4, padding: '8px 10px', background: 'var(--dm-bg-muted)', borderRadius: 6 }}>

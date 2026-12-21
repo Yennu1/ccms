@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { MemberAvatar } from './MemberAvatar'
+import { useMoney } from '../contexts/CurrencyContext'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -42,10 +43,6 @@ interface Props {
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function formatAmount(n: number) {
-  return `₵${n.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
 function formatFullDate(dateStr: string | null) {
   if (!dateStr) return 'Open-ended'
   try {
@@ -64,6 +61,7 @@ const METHOD_LABEL: Record<Payment['payment_method'], string> = {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt }: Props) {
+  const { amountStep, currencySymbol, formatMoney, symbolInset } = useMoney()
   const navigate = useNavigate()
   const { user } = useAuth()
   const isOpen = pledge !== null
@@ -296,9 +294,9 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
           {/* Pledged / Paid / Balance */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 18 }}>
             {[
-              { l: 'Pledged', v: formatAmount(pledge.total_amount) },
-              { l: 'Paid',    v: formatAmount(pledge.amount_paid) },
-              { l: 'Balance', v: formatAmount(balance) },
+              { l: 'Pledged', v: formatMoney(pledge.total_amount) },
+              { l: 'Paid',    v: formatMoney(pledge.amount_paid) },
+              { l: 'Balance', v: formatMoney(balance) },
             ].map(x => (
               <div key={x.l} style={{ background: 'var(--dm-bg-muted)', borderRadius: 10, padding: '10px 12px' }}>
                 <div style={{ ...label, fontSize: 10 }}>{x.l}</div>
@@ -343,7 +341,7 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
             }}>
               <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 4 }}>Record payment</div>
               <div style={{ fontSize: 12, color: 'var(--dm-text-secondary)', marginBottom: 14 }}>
-                Balance remaining {formatAmount(balance)}
+                Balance remaining {formatMoney(balance)}
               </div>
 
               <label style={{ ...label, fontSize: 11, display: 'block', marginBottom: 4 }}>Amount *</label>
@@ -351,12 +349,12 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
                 <span style={{
                   position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)',
                   fontFamily: "'IBM Plex Mono', monospace", fontSize: 14, color: 'var(--dm-text-muted)',
-                }}>₵</span>
+                }}>{currencySymbol}</span>
                 <input
-                  type="number" step="0.01" min="0"
+                  type="number" step={amountStep} min="0"
                   value={amount} onChange={e => setAmount(e.target.value)}
                   placeholder="0.00"
-                  style={{ ...input, paddingLeft: 26, fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600 }}
+                  style={{ ...input, paddingLeft: symbolInset(14), fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600 }}
                 />
               </div>
 
@@ -369,7 +367,7 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
                   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0, marginTop: 1 }}>
                     <path d="M8 6v3M8 11v.5M8 1L1 14h14L8 1z" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  <span>This is {formatAmount(overflowBy)} more than the balance. Check the amount before saving.</span>
+                  <span>This is {formatMoney(overflowBy)} more than the balance. Check the amount before saving.</span>
                 </div>
               )}
 
@@ -440,7 +438,7 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
                   )}
                 </div>
                 <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, fontWeight: 600, color: 'var(--dm-text-ink)' }}>
-                  {formatAmount(p.amount)}
+                  {formatMoney(p.amount)}
                 </div>
                 <button
                   aria-label="Delete payment"
@@ -467,7 +465,7 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
             title="Delete this pledge?"
             body={
               payments.length > 0
-                ? `${payments.length} recorded payment${payments.length === 1 ? '' : 's'} (${formatAmount(pledge.amount_paid)}) will stay in Transactions as ordinary giving.`
+                ? `${payments.length} recorded payment${payments.length === 1 ? '' : 's'} (${formatMoney(pledge.amount_paid)}) will stay in Transactions as ordinary giving.`
                 : 'No payments have been recorded on this pledge.'
             }
             confirmLabel={deleting ? 'Deleting…' : 'Delete pledge'}

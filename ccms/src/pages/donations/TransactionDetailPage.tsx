@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { buildWhatsAppLink } from '../../lib/phone'
+import { useMoney } from '../../contexts/CurrencyContext'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -61,10 +62,6 @@ function getAvatarColor(firstName: string, lastName: string) {
   return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length]
 }
 
-function formatAmount(n: number) {
-  return `₵${n.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
-
 function formatDate(dateStr: string) {
   try {
     return new Date(dateStr + 'T00:00:00').toLocaleDateString('en-GH', {
@@ -119,6 +116,7 @@ function DeleteTransactionModal({
   onConfirm: () => void
   deleting: boolean
 }) {
+  const { formatMoney } = useMoney()
   return (
     <div
       style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}
@@ -132,7 +130,7 @@ function DeleteTransactionModal({
           background: 'var(--dm-bg-muted)', borderRadius: 8, padding: 14, marginBottom: 16,
           fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-body)', lineHeight: 1.8,
         }}>
-          <div><strong>{formatAmount(amount)}</strong> &middot; {categoryName}</div>
+          <div><strong>{formatMoney(amount)}</strong> &middot; {categoryName}</div>
           <div>{memberName}</div>
           <div style={{ color: 'var(--dm-text-secondary)' }}>{dateStr}</div>
         </div>
@@ -167,6 +165,7 @@ function DeleteTransactionModal({
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function TransactionDetailPage() {
+  const { formatMoney } = useMoney()
   const navigate = useNavigate()
   const { id }   = useParams<{ id: string }>()
   const { user } = useAuth()
@@ -291,7 +290,7 @@ export function TransactionDetailPage() {
       : 'Anonymous'
     const catName = tx.transaction_categories?.name ?? '—'
     const body = encodeURIComponent(
-      `OFFICIAL GIVING RECEIPT\n\n${orgName}\n\nMember: ${memberName}\nCategory: ${catName}\nAmount: ${formatAmount(tx.amount)}\nDate: ${formatDate(tx.transaction_date)}\nReference: ${tx.reference_number ?? tx.id}\n\nGod loves a cheerful giver. Thank you for your faithfulness.`
+      `OFFICIAL GIVING RECEIPT\n\n${orgName}\n\nMember: ${memberName}\nCategory: ${catName}\nAmount: ${formatMoney(tx.amount)}\nDate: ${formatDate(tx.transaction_date)}\nReference: ${tx.reference_number ?? tx.id}\n\nGod loves a cheerful giver. Thank you for your faithfulness.`
     )
     window.location.href = `mailto:?subject=Giving Receipt — ${formatDate(tx.transaction_date)}&body=${body}`
   }
@@ -300,7 +299,7 @@ export function TransactionDetailPage() {
     if (!tx) return
     const memberName = tx.member ? `${tx.member.first_name} ${tx.member.last_name}` : 'Friend'
     const catName = tx.transaction_categories?.name ?? 'Giving'
-    const message = `Hi ${memberName}, thank you for your ${catName.toLowerCase()} of ${formatAmount(tx.amount)} on ${formatDate(tx.transaction_date)} to ${orgName}. Reference: ${tx.reference_number ?? tx.id}. God bless you for your faithfulness!`
+    const message = `Hi ${memberName}, thank you for your ${catName.toLowerCase()} of ${formatMoney(tx.amount)} on ${formatDate(tx.transaction_date)} to ${orgName}. Reference: ${tx.reference_number ?? tx.id}. God bless you for your faithfulness!`
     const link = buildWhatsAppLink(tx.member?.phone, message)
     if (!link) {
       toast.error('No valid phone number on file for this member')
@@ -522,7 +521,7 @@ export function TransactionDetailPage() {
                   letterSpacing: '-0.025em', lineHeight: 1.05,
                   fontVariantNumeric: 'tabular-nums',
                 }}>
-                  {formatAmount(tx.amount)}
+                  {formatMoney(tx.amount)}
                 </div>
                 <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{
@@ -694,7 +693,7 @@ export function TransactionDetailPage() {
                 fontWeight: 700, fontSize: 26, color: 'var(--dm-text-ink)',
                 letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums',
               }}>
-                {formatAmount(tx.amount)}
+                {formatMoney(tx.amount)}
               </div>
             </div>
 
@@ -831,7 +830,7 @@ export function TransactionDetailPage() {
                     fontWeight: 700, fontSize: 16, color: 'var(--dm-text-ink)',
                     fontVariantNumeric: 'tabular-nums',
                   }}>
-                    {formatAmount(ytdTotal)}
+                    {formatMoney(ytdTotal)}
                   </div>
                 </div>
               </div>
@@ -906,7 +905,7 @@ export function TransactionDetailPage() {
             fontWeight: 700, fontSize: 26, color: 'var(--dm-text-ink)',
             letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums',
           }}>
-            {formatAmount(tx.amount)}
+            {formatMoney(tx.amount)}
           </div>
         </div>
 

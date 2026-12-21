@@ -16,6 +16,7 @@ import type {
   IncomeExpenditureReportData,
   ReportLineItem,
 } from '../../lib/exportIncomeExpenditurePdf'
+import { useMoney } from '../../contexts/CurrencyContext'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -111,12 +112,6 @@ const AP = [
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function fGHS(n: number) {
-  return `₵${Number(n).toLocaleString('en-GH', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
-}
-function fGHSFull(n: number) {
-  return `₵${Number(n).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
 function monthLabel(m: string) {
   if (!m) return ''
   const [y, mo] = m.split('-')
@@ -230,6 +225,7 @@ function AlertIcon() {
 // ─── Tooltip components ───────────────────────────────────────────────────────
 
 function ExpenseTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ value: number; name: string; fill: string }>; label?: string }) {
+  const { formatMoney } = useMoney()
   if (!active || !payload?.length) return null
   const rows = payload.filter(p => (p.value ?? 0) > 0)
   const total = payload.reduce((s, p) => s + (p.value ?? 0), 0)
@@ -244,11 +240,11 @@ function ExpenseTooltip({ active, payload, label }: { active?: boolean; payload?
             <span style={{ width: 9, height: 9, borderRadius: 2, background: p.fill, border: '0.5px solid rgba(0,0,0,0.12)', flexShrink: 0 }} />
             {p.name}
           </span>
-          <span>{fGHSFull(p.value)}</span>
+          <span>{formatMoney(p.value)}</span>
         </div>
       ))}
       <div style={{ borderTop: '0.5px solid var(--dm-border-subtle)', marginTop: 6, paddingTop: 6, display: 'flex', justifyContent: 'space-between', gap: 16, fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, fontWeight: 600, color: 'var(--dm-text-ink)' }}>
-        <span>Total</span><span>{fGHSFull(total)}</span>
+        <span>Total</span><span>{formatMoney(total)}</span>
       </div>
     </div>
   )
@@ -267,6 +263,7 @@ function AttTooltip({ active, payload, label }: { active?: boolean; payload?: Ar
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function ReportsPage() {
+  const { formatMoney, formatMoneyAxis, formatMoneyWhole } = useMoney()
   const { user } = useAuth()
   const { isMobile, isTablet } = useSidebar()
   const navigate = useNavigate()
@@ -937,8 +934,8 @@ export function ReportsPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           {/* Stat cards */}
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : isTablet ? '1fr 1fr' : 'repeat(3, 1fr)', gap: 12 }}>
-            <StatCard label="Total Given" value={fGHS(incomeChart.totalGiven)} sub={sortedIncMonths.length === 1 ? `${MONTH_NAMES[sortedIncMonths[0] - 1]} ${incYear}` : `${sortedIncMonths.length} months of ${incYear}`} accent="#4F6BED" />
-            <StatCard label="Top Givers (Total)" value={topGivers.length > 0 ? fGHS(topGivers.reduce((s, g) => s + Number(g.total_given), 0)) : '—'} sub="Top 10 contributors" accent="#C8964A" />
+            <StatCard label="Total Given" value={formatMoneyWhole(incomeChart.totalGiven)} sub={sortedIncMonths.length === 1 ? `${MONTH_NAMES[sortedIncMonths[0] - 1]} ${incYear}` : `${sortedIncMonths.length} months of ${incYear}`} accent="#4F6BED" />
+            <StatCard label="Top Givers (Total)" value={topGivers.length > 0 ? formatMoneyWhole(topGivers.reduce((s, g) => s + Number(g.total_given), 0)) : '—'} sub="Top 10 contributors" accent="#C8964A" />
             <StatCard label="Categories" value={incomeChart.categories.length} sub="Giving categories with activity" accent="#7B93F5" />
           </div>
 
@@ -996,7 +993,7 @@ export function ReportsPage() {
                 <BarChart data={incomeChart.data} margin={{ top: 0, right: 8, bottom: 4, left: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--dm-chart-grid)" vertical={false} />
                   <XAxis dataKey="month" tickFormatter={monthLabel} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={v => fGHS(v)} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={64} />
+                  <YAxis tickFormatter={v => formatMoneyAxis(v)} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={64} />
                   <Tooltip content={<ExpenseTooltip />} cursor={{ fill: 'var(--dm-bg-muted)', opacity: 0.4 }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   {incomeChart.categories.map((c, i) => (
@@ -1021,7 +1018,7 @@ export function ReportsPage() {
                       <Pie data={incomeChart.catRows} cx="50%" cy="50%" innerRadius={48} outerRadius={72} dataKey="total" paddingAngle={2}>
                         {incomeChart.catRows.map(c => <Cell key={c.category} fill={incomeChart.colorOf.get(c.category)} />)}
                       </Pie>
-                      <Tooltip formatter={(v: number) => fGHSFull(v)} />
+                      <Tooltip formatter={(v: number) => formatMoney(v)} />
                     </PieChart>
                   </ResponsiveContainer>
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1049,9 +1046,9 @@ export function ReportsPage() {
               ) : (
                 <BarChart width={500} height={180} data={givingByBranch} layout="vertical" margin={{ top: 0, right: 16, bottom: 4, left: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--dm-chart-grid)" horizontal={false} />
-                  <XAxis type="number" tickFormatter={v => fGHS(v)} tick={{ fontSize: 10.5, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} />
+                  <XAxis type="number" tickFormatter={v => formatMoneyAxis(v)} tick={{ fontSize: 10.5, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} />
                   <YAxis type="category" dataKey="branch_name" width={80} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} />
-                  <Tooltip formatter={(v: number) => fGHSFull(v)} />
+                  <Tooltip formatter={(v: number) => formatMoney(v)} />
                   <Bar dataKey="total" fill="#4F6BED" radius={[0, 4, 4, 0]} minPointSize={0} isAnimationActive={false} />
                 </BarChart>
               )}
@@ -1097,7 +1094,7 @@ export function ReportsPage() {
                           </div>
                         </td>
                         <td style={{ ...td, color: 'var(--dm-text-secondary)' }}>{g.branch_name || '—'}</td>
-                        <td style={{ ...td, textAlign: 'right', fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600, color: 'var(--dm-text-ink)' }}>{fGHSFull(g.total_given)}</td>
+                        <td style={{ ...td, textAlign: 'right', fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600, color: 'var(--dm-text-ink)' }}>{formatMoney(g.total_given)}</td>
                         <td style={{ ...td, textAlign: 'right', color: 'var(--dm-text-secondary)' }}>{g.gift_count}</td>
                         <td style={{ ...td, textAlign: 'right', fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: 'var(--dm-text-secondary)' }}>{fDate(g.last_gift_date)}</td>
                       </tr>
@@ -1115,7 +1112,7 @@ export function ReportsPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
           {/* Stat cards — default to current month, follow the filter once changed */}
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : isTablet ? '1fr 1fr' : 'repeat(3, 1fr)', gap: 12 }}>
-            <StatCard label="Total Spent" value={fGHS(expenseChart.totalSpent)} sub={sortedExpMonths.length === 1 ? `${MONTH_NAMES[sortedExpMonths[0] - 1]} ${expYear}` : `${sortedExpMonths.length} months of ${expYear}`} accent="#4F6BED" />
+            <StatCard label="Total Spent" value={formatMoneyWhole(expenseChart.totalSpent)} sub={sortedExpMonths.length === 1 ? `${MONTH_NAMES[sortedExpMonths[0] - 1]} ${expYear}` : `${sortedExpMonths.length} months of ${expYear}`} accent="#4F6BED" />
             <StatCard label="Categories" value={expenseChart.categories.length} sub="Expense categories with activity" accent="#7B93F5" />
             <StatCard label="Biggest Month" value={expenseChart.biggest ? monthLabel(expenseChart.biggest) : '—'} sub="Highest spend in range" accent="#C8964A" />
           </div>
@@ -1192,7 +1189,7 @@ export function ReportsPage() {
                 <BarChart data={expenseChart.data} margin={{ top: 0, right: 8, bottom: 4, left: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--dm-chart-grid)" vertical={false} />
                   <XAxis dataKey="month" tickFormatter={monthLabel} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={v => fGHS(v)} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={64} />
+                  <YAxis tickFormatter={v => formatMoneyAxis(v)} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={64} />
                   <Tooltip content={<ExpenseTooltip />} cursor={{ fill: 'var(--dm-bg-muted)', opacity: 0.4 }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   {expenseChart.categories.map((c, i) => (
@@ -1240,7 +1237,7 @@ export function ReportsPage() {
                             {c.category}
                           </td>
                           <td style={{ ...td, textAlign: 'right', color: 'var(--dm-text-secondary)' }}>{c.cnt}</td>
-                          <td style={{ ...td, textAlign: 'right', fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600, color: 'var(--dm-text-ink)' }}>{fGHSFull(c.total)}</td>
+                          <td style={{ ...td, textAlign: 'right', fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600, color: 'var(--dm-text-ink)' }}>{formatMoney(c.total)}</td>
                           <td style={{ ...td, textAlign: 'right', fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: 'var(--dm-text-secondary)' }}>{pct}%</td>
                         </tr>
                       )
@@ -1616,9 +1613,9 @@ export function ReportsPage() {
           title="Monthly Giving by Category"
           columns={['Month', ...incomeChart.categories, 'Total']}
           rows={incomeChart.data.map(r => {
-            const cells = incomeChart.categories.map(c => fGHSFull(Number(r[c] ?? 0)))
+            const cells = incomeChart.categories.map(c => formatMoney(Number(r[c] ?? 0)))
             const total = incomeChart.categories.reduce((sm, c) => sm + Number(r[c] ?? 0), 0)
-            return [monthLabel(String(r.month)), ...cells, fGHSFull(total)]
+            return [monthLabel(String(r.month)), ...cells, formatMoney(total)]
           })}
           filename={`giving-by-category-${incYear}`}
           onClose={() => setExportGiving(null)}
@@ -1630,7 +1627,7 @@ export function ReportsPage() {
           columns={['Member', 'Member #', 'Branch', 'Total Given', 'Gifts', 'Last Gift']}
           rows={topGivers.map(g => [
             `${g.first_name} ${g.last_name}`, g.member_number,
-            g.branch_name, fGHSFull(g.total_given), g.gift_count, fDate(g.last_gift_date),
+            g.branch_name, formatMoney(g.total_given), g.gift_count, fDate(g.last_gift_date),
           ])}
           filename="top-givers"
           onClose={() => setExportGiving(null)}
@@ -1641,9 +1638,9 @@ export function ReportsPage() {
           title="Monthly Expense by Category"
           columns={['Month', ...expenseChart.categories, 'Total']}
           rows={expenseChart.data.map(r => {
-            const cells = expenseChart.categories.map(c => fGHSFull(Number(r[c] ?? 0)))
+            const cells = expenseChart.categories.map(c => formatMoney(Number(r[c] ?? 0)))
             const total = expenseChart.categories.reduce((s, c) => s + Number(r[c] ?? 0), 0)
-            return [monthLabel(String(r.month)), ...cells, fGHSFull(total)]
+            return [monthLabel(String(r.month)), ...cells, formatMoney(total)]
           })}
           filename={`expense-by-category-${expYear}`}
           onClose={() => setExportExpense(null)}
@@ -1653,7 +1650,7 @@ export function ReportsPage() {
         <ExportModal
           title="Expense by Category"
           columns={['Category', 'Entries', 'Total Spent']}
-          rows={expenseChart.catRows.map(c => [c.category, c.cnt, fGHSFull(c.total)])}
+          rows={expenseChart.catRows.map(c => [c.category, c.cnt, formatMoney(c.total)])}
           filename={`expense-categories-${expYear}`}
           onClose={() => setExportExpense(null)}
         />

@@ -7,6 +7,7 @@ import { useSidebar } from '../../contexts/SidebarContext'
 import { format, formatDistance } from 'date-fns'
 import { MemberAvatar } from '../../components/MemberAvatar'
 import { buildWhatsAppLink } from '../../lib/phone'
+import { useMoney } from '../../contexts/CurrencyContext'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -180,10 +181,6 @@ function formatDate(dateStr: string | null): string {
 function capitalize(s: string | null): string {
   if (!s) return '—'
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase()
-}
-
-function formatAmount(amount: number): string {
-  return `₵${amount.toLocaleString('en-GH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 }
 
 function parseMeetingSchedule(s: string | null): { day: string; time: string; venue: string } | null {
@@ -1579,6 +1576,7 @@ function MemberGroupsTab({ memberId, orgId }: { memberId: string; orgId: string 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function MemberProfilePage() {
+  const { formatMoneyShort } = useMoney()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -2374,7 +2372,7 @@ export function MemberProfilePage() {
                     fontFamily: "'IBM Plex Mono', monospace",
                     fontSize: 16, color: 'var(--dm-text-ink)', fontWeight: 500,
                   }}>
-                    {formatAmount(ytdTotal)}
+                    {formatMoneyShort(ytdTotal)}
                   </div>
                 </div>
 
@@ -2390,7 +2388,7 @@ export function MemberProfilePage() {
                     {givingByCategory.map(([name, amount]) => (
                       <div key={name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 0', borderTop: '0.5px solid var(--dm-border-subtle)' }}>
                         <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-body)', textTransform: 'capitalize' }}>{name}</span>
-                        <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: 'var(--dm-text-ink)' }}>{formatAmount(amount)}</span>
+                        <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: 'var(--dm-text-ink)' }}>{formatMoneyShort(amount)}</span>
                       </div>
                     ))}
                   </div>
@@ -2409,7 +2407,7 @@ export function MemberProfilePage() {
                     fontSize: 13, color: 'var(--dm-text-ink)',
                   }}>
                     {lastGift
-                      ? `${formatAmount(lastGift.amount)}${lastGiftCategory ? ` · ${lastGiftCategory}` : ''} on ${format(new Date(lastGift.transaction_date), 'MMM d, yyyy')}`
+                      ? `${formatMoneyShort(lastGift.amount)}${lastGiftCategory ? ` · ${lastGiftCategory}` : ''} on ${format(new Date(lastGift.transaction_date), 'MMM d, yyyy')}`
                       : '—'}
                   </div>
                 </div>

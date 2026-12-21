@@ -5,6 +5,7 @@ import * as XLSX from 'xlsx'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { MemberAvatar as SharedMemberAvatar } from '../../components/MemberAvatar'
+import { useMoney } from '../../contexts/CurrencyContext'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -121,10 +122,6 @@ function formatDate(iso: string) {
 function formatTime(iso: string) {
   try { return new Date(iso).toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit' }) }
   catch { return '' }
-}
-
-function formatAmount(n: number) {
-  return `₵${n.toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 function formatTs(iso: string) {
@@ -483,6 +480,7 @@ function AttendanceTab({ event, orgId, userId }: { event: EventRow; orgId: strin
 // ─── Donations Tab ────────────────────────────────────────────────────────────
 
 function DonationsTab({ eventId }: { eventId: string }) {
+  const { formatMoney } = useMoney()
   const navigate = useNavigate()
   const [transactions, setTransactions] = useState<TxRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -504,7 +502,7 @@ function DonationsTab({ eventId }: { eventId: string }) {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
         <div style={{ background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)', borderRadius: 10, padding: '12px 18px' }}>
           <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 10.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--dm-text-secondary)', marginBottom: 2 }}>Total Collected</div>
-          <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600, fontSize: 22, color: 'var(--dm-text-ink)' }}>{loading ? '—' : formatAmount(total)}</div>
+          <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600, fontSize: 22, color: 'var(--dm-text-ink)' }}>{loading ? '—' : formatMoney(total)}</div>
         </div>
         <button
           onClick={() => navigate(`/donations/new?event_id=${eventId}`)}
@@ -569,7 +567,7 @@ function DonationsTab({ eventId }: { eventId: string }) {
                     )}
                   </td>
                   <td style={{ padding: '0 16px', textAlign: 'right' }}>
-                    <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: 'var(--dm-text-ink)', fontWeight: 600 }}>{formatAmount(tx.amount)}</span>
+                    <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: 'var(--dm-text-ink)', fontWeight: 600 }}>{formatMoney(tx.amount)}</span>
                   </td>
                   <td style={{ padding: '0 16px' }}>
                     <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12.5, color: 'var(--dm-text-body)' }}>{tx.payment_method}</span>

@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { toast } from 'sonner'
 import { ChevronDown, Users } from 'lucide-react'
+import { CURRENCIES, DEFAULT_CURRENCY, currencyForCountry } from '../../lib/currency'
 import 'flag-icons/css/flag-icons.min.css'
 
 const CHURCH_ROLES = [
@@ -151,6 +152,7 @@ export function OnboardingPage() {
   // Step 3
   const [locationCountry, setLocationCountry] = useState<LocationCountry>(LOCATION_COUNTRIES[0])
   const [locationDropdownOpen, setLocationDropdownOpen] = useState(false)
+  const [currency, setCurrency] = useState(DEFAULT_CURRENCY)
   const [city, setCity] = useState('')
   const [address, setAddress] = useState('')
   const [postCode, setPostCode] = useState('')
@@ -290,6 +292,9 @@ export function OnboardingPage() {
       p_church_role: churchRole || null,
       p_first_name: firstName.trim(),
       p_last_name: lastName.trim(),
+      // GHS is the database default. Leaving it out keeps signup working for
+      // Ghanaian churches even if the base_currency migration isn't applied yet.
+      ...(currency !== DEFAULT_CURRENCY && { p_base_currency: currency }),
     })
 
     if (rpcError) {
@@ -1092,6 +1097,7 @@ export function OnboardingPage() {
                             className={`ccms-ob-dropdown-item ${c.code === locationCountry.code ? 'selected' : ''}`}
                             onClick={() => {
                               setLocationCountry(c)
+                              setCurrency(currencyForCountry(c.name))
                               setLocationDropdownOpen(false)
                             }}
                           >
@@ -1101,6 +1107,21 @@ export function OnboardingPage() {
                         ))}
                       </div>
                     )}
+                  </div>
+                </div>
+
+                <div className="ccms-ob-field">
+                  <label className="ccms-ob-label" htmlFor="ob-currency">Currency</label>
+                  <div className="ccms-ob-select-wrap">
+                    <select
+                      id="ob-currency"
+                      className="ccms-ob-select"
+                      value={currency}
+                      onChange={e => setCurrency(e.target.value)}
+                    >
+                      {CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+                    </select>
+                    <ChevronDown size={16} />
                   </div>
                 </div>
 
@@ -1167,6 +1188,7 @@ export function OnboardingPage() {
                   {denomination && <SummaryRow label="Denomination" value={denomination} />}
                   {churchSize && <SummaryRow label="Size" value={churchSize} />}
                   <SummaryRow label="Location" value={[city, locationCountry.name].filter(Boolean).join(', ')} />
+                  <SummaryRow label="Currency" value={currency} />
                 </div>
 
                 <div className="ccms-ob-invite">
