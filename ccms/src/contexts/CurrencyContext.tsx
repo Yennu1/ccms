@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from './AuthContext'
-import { DEFAULT_CURRENCY, createMoneyFormatter } from '../lib/currency'
+import { DEFAULT_CURRENCY, createMoneyFormatter, currencyFlag } from '../lib/currency'
 
 interface OrgCurrency {
   /** organisations.base_currency: what the church records and sees amounts in. */
@@ -107,6 +107,8 @@ export function useMoney() {
     return {
       currencyCode: currency.code,
       currencySymbol: currency.symbol,
+      /** flag-icons code, for `fi fis fi-${currencyFlagCode}`. */
+      currencyFlagCode: currencyFlag(currency.code, country),
       /** Smallest amount that can be entered: 0.01, or 1 for e.g. CFA francs. */
       amountStep: 10 ** -currency.decimals,
       /** ₵1,234.50 */
