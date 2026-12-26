@@ -7,6 +7,11 @@ import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMoney } from '../../contexts/CurrencyContext'
+import { useFinancePin } from '../../contexts/FinancePinContext'
+import { GivingMonthCard, GivingMonthToggle } from '../../components/GivingMonth'
+import {
+  checkGivingMonth, closedMonthMessage, formatMonth, givingMonthColumns, givingMonthFields, isForAnotherMonth, isMonthClosed,
+} from '../../lib/givingMonth'
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -21,7 +26,9 @@ const schema = z.object({
   reference_number: z.string().optional(),
   notes: z.string().optional(),
   branch_id: z.string().min(1, 'Please select a branch'),
-})
+  change_reason: z.string().trim().min(1, 'Please give a reason').max(300),
+  ...givingMonthFields,
+}).superRefine(checkGivingMonth)
 
 type FormValues = z.infer<typeof schema>
 
@@ -68,6 +75,7 @@ function getCatStyle(name: string) {
 
 export function EditTransactionPage() {
   const { amountStep, currencySymbol, formatMoney, symbolInset } = useMoney()
+  const { runWithPin } = useFinancePin()
   const navigate = useNavigate()
   const { id }   = useParams<{ id: string }>()
   const { user } = useAuth()
@@ -83,13 +91,15 @@ export function EditTransactionPage() {
   const [memberDropdownOpen, setMemberDropdownOpen] = useState(false)
 
   const {
-    register, handleSubmit, setValue, watch,
+    register, handleSubmit, setValue, watch, clearErrors,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       payment_method: 'cash',
       is_anonymous: false,
+      other_month: false,
+      change_reason: '',
     },
   })
 
@@ -97,6 +107,9 @@ export function EditTransactionPage() {
   const selectedCategoryId = watch('category_id')
   const selectedMethod     = watch('payment_method')
   const selectedMemberId   = watch('member_id')
+  const otherMonth         = watch('other_month')
+  const creditMonth        = watch('credit_month')
+  const transactionDate    = watch('transaction_date')
 
   const selectedMember   = members.find(m => m.id === selectedMemberId)
   const selectedCategory = categories.find(c => c.id === selectedCategoryId)
@@ -114,7 +127,7 @@ export function EditTransactionPage() {
       const [txRes, memRes, catRes, branchRes, eventRes] = await Promise.all([
         supabase
           .from('transactions')
-          .select('id, amount, payment_method, transaction_date, reference_number, notes, branch_id, member_id, category_id, event_id')
+          .select('id, amount, payment_method, transaction_date, reference_number, notes, branch_id, member_id, category_id, event_id, credit_month, credit_note, is_voided, corrects_id')
           .eq('id', id)
           .single(),
         supabase.from('members')
@@ -148,6 +161,17 @@ export function EditTransactionPage() {
           reference_number: string | null; notes: string | null;
           branch_id: string | null; member_id: string | null;
           category_id: string | null; event_id: string | null;
+          credit_month: string; credit_note: string | null;
+          is_voided: boolean; corrects_id: string | null;
+        }
+        if (tx.is_voided || tx.corrects_id || isMonthClosed(tx.transaction_date)) {
+          toast.error(
+            tx.is_voided ? "A voided entry can't be edited"
+              : tx.corrects_id ? "A correction can't be edited. Correct the original gift again instead"
+                : `${formatMonth(tx.transaction_date)} is closed. Use Correct instead`,
+          )
+          navigate(`/donations/${id}`, { replace: true })
+          return
         }
         const isAnon = !tx.member_id
         setValue('is_anonymous', isAnon)
@@ -160,19 +184,25 @@ export function EditTransactionPage() {
         if (tx.notes) setValue('notes', tx.notes)
         if (tx.branch_id) setValue('branch_id', tx.branch_id)
         if (tx.event_id) setValue('event_id', tx.event_id)
+        if (isForAnotherMonth(tx) || tx.credit_note) {
+          setValue('other_month', true)
+          setValue('credit_month', tx.credit_month)
+          setValue('credit_note', tx.credit_note ?? '')
+        }
       }
 
       setDataLoading(false)
     }
     load()
-  }, [user?.org_id, id, setValue])
+  }, [user?.org_id, id, setValue, navigate])
 
   const onSubmit = async (data: FormValues) => {
     if (!user || !id) return
     setSubmitting(true)
-    const { error } = await supabase
-      .from('transactions')
-      .update({
+    const result = await runWithPin(() => supabase.rpc('update_transaction', {
+      p_transaction_id: id,
+      p_reason: data.change_reason,
+      p_changes: {
         branch_id:        data.branch_id,
         member_id:        data.is_anonymous ? null : (data.member_id || null),
         category_id:      data.category_id,
@@ -182,11 +212,14 @@ export function EditTransactionPage() {
         transaction_date: data.transaction_date,
         reference_number: data.reference_number || null,
         notes:            data.notes || null,
-      })
-      .eq('id', id)
+        ...givingMonthColumns(data),
+      },
+    }))
     setSubmitting(false)
+    if (result.cancelled) return
+    const { error } = result
     if (!error) {
-      toast.success('Transaction updated')
+      toast.success('Entry updated')
       navigate(`/donations/${id}`)
     } else {
       toast.error(error.message)
@@ -543,14 +576,17 @@ export function EditTransactionPage() {
                   </select>
                 </div>
                 <div>
-                  <label style={fieldLabel}>Transaction Date</label>
+                  <label htmlFor="transaction_date" style={fieldLabel}>Date received</label>
                   <input
+                    id="transaction_date"
                     className="et-input"
                     type="date"
                     {...register('transaction_date')}
                     style={{ ...inputBase, fontFamily: "'IBM Plex Mono', monospace" }}
                   />
-                  {errors.transaction_date && <div style={errorStyle}>{errors.transaction_date.message}</div>}
+                  {(errors.transaction_date || isMonthClosed(transactionDate)) && (
+                    <div role="alert" style={errorStyle}>{errors.transaction_date?.message ?? closedMonthMessage(transactionDate)}</div>
+                  )}
                 </div>
                 <div>
                   <label style={fieldLabel}>Reference Number (optional)</label>
@@ -563,6 +599,38 @@ export function EditTransactionPage() {
                   />
                 </div>
               </div>
+              <GivingMonthToggle
+                on={otherMonth}
+                onChange={on => { setValue('other_month', on); clearErrors(['credit_month', 'credit_note']) }}
+              />
+            </div>
+
+            {otherMonth && (
+              <GivingMonthCard
+                receivedDate={watch('transaction_date')}
+                month={creditMonth}
+                note={watch('credit_note')}
+                monthError={errors.credit_month?.message}
+                noteError={errors.credit_note?.message}
+                onMonthChange={m => { setValue('credit_month', m); clearErrors('credit_month') }}
+                onNoteChange={n => { setValue('credit_note', n); clearErrors('credit_note') }}
+              />
+            )}
+
+            {/* Reason for the change */}
+            <div style={card}>
+              <label htmlFor="change-reason" style={{ ...sectionLabel, display: 'block' }}>Reason for the change</label>
+              <input
+                id="change-reason"
+                className="et-input"
+                type="text"
+                maxLength={300}
+                autoComplete="off"
+                placeholder="e.g. Amount was typed wrongly"
+                {...register('change_reason')}
+                style={inputBase}
+              />
+              {errors.change_reason && <div role="alert" style={errorStyle}>{errors.change_reason.message}</div>}
             </div>
 
             {/* Notes */}
@@ -641,11 +709,19 @@ export function EditTransactionPage() {
                     </span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: '#9CA3AF' }}>Date</span>
+                    <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: '#9CA3AF' }}>Date received</span>
                     <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: '#374151' }}>
                       {watch('transaction_date') || '—'}
                     </span>
                   </div>
+                  {otherMonth && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: '#9CA3AF' }}>Giving is for</span>
+                      <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: '#374151', fontWeight: 600 }}>
+                        {formatMonth(creditMonth)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

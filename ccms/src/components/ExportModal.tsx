@@ -1,16 +1,18 @@
 import { useState } from 'react'
-import Papa from 'papaparse'
-import * as XLSX from 'xlsx'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { useMoney } from '../contexts/CurrencyContext'
+import { downloadLockedExcel } from '../lib/lockedExcel'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
+
+/** Money goes in as { money }, so Excel gets a real figure and the PDF gets ₵1,200.00. */
+export type ExportValue = string | number | null | undefined | { money: number | null }
 
 interface ExportModalProps {
   title: string
   columns: string[]
-  rows: (string | number | null | undefined)[][]
+  rows: ExportValue[][]
   filename: string
   onClose: () => void
   insights?: {
@@ -20,7 +22,7 @@ interface ExportModalProps {
   }
 }
 
-type ExportFormat = 'csv' | 'excel' | 'pdf'
+type ExportFormat = 'excel' | 'pdf'
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 
@@ -28,15 +30,6 @@ function XIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
       <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function CsvIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-      <rect x="2" y="2" width="16" height="16" rx="3" fill="#DCFCE7" />
-      <path d="M6 10.5C6 11.88 7.12 13 8.5 13s2.5-1.12 2.5-2.5-1.12-2.5-2.5-2.5M13 7.5v5" stroke="#15803D" strokeWidth="1.4" strokeLinecap="round" />
     </svg>
   )
 }
@@ -100,27 +93,25 @@ function ExportOption({ icon, label, sub, loading, onClick }: {
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function ExportModal({ title, columns, rows, filename, onClose, insights }: ExportModalProps) {
-  const { toPdfText } = useMoney()
+  const { formatMoney, toPdfText } = useMoney()
   const [loading, setLoading] = useState<ExportFormat | null>(null)
 
-  function exportCsv() {
-    setLoading('csv')
-    const csv = Papa.unparse({ fields: columns, data: rows.map(r => r.map(v => v ?? '')) })
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url; a.download = `${filename}.csv`; a.click()
-    URL.revokeObjectURL(url)
-    setLoading(null)
-    onClose()
+  const asText = (v: ExportValue) => {
+    if (v === null || v === undefined) return ''
+    if (typeof v !== 'object') return v
+    return v.money === null ? '' : formatMoney(v.money)
   }
 
   function exportExcel() {
     setLoading('excel')
-    const ws = XLSX.utils.aoa_to_sheet([columns, ...rows.map(r => r.map(v => v ?? ''))])
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, title.slice(0, 31))
-    XLSX.writeFile(wb, `${filename}.xlsx`)
+    const isMoney = (v: ExportValue) => typeof v === 'object' && v !== null
+    downloadLockedExcel({
+      filename, title, sheetName: title.slice(0, 31), freeze: { rows: 1, columns: 0 },
+      rows: [
+        columns.map((value, i) => ({ value, bold: true, align: rows.some(r => isMoney(r[i])) ? 'right' : undefined })),
+        ...rows.map(r => r.map(v => typeof v === 'object' && v !== null ? { value: v.money, amount: true } : { value: v ?? null })),
+      ],
+    })
     setLoading(null)
     onClose()
   }
@@ -187,7 +178,7 @@ export function ExportModal({ title, columns, rows, filename, onClose, insights 
     autoTable(doc, {
       startY: cursorY,
       head: [columns],
-      body: rows.map(r => r.map(v => v === null || v === undefined ? '' : toPdfText(String(v)))),
+      body: rows.map(r => r.map(v => toPdfText(String(asText(v))))),
       styles: { fontSize: 8, cellPadding: 3, font: 'helvetica' },
       headStyles: { fillColor: [27, 35, 82], textColor: 255, fontStyle: 'bold' },
       alternateRowStyles: { fillColor: [249, 250, 251] },
@@ -225,16 +216,9 @@ export function ExportModal({ title, columns, rows, filename, onClose, insights 
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <ExportOption
-              icon={<CsvIcon />}
-              label="Export as CSV"
-              sub="Comma-separated — opens in Excel or Sheets"
-              loading={loading === 'csv'}
-              onClick={exportCsv}
-            />
-            <ExportOption
               icon={<ExcelIcon />}
               label="Export as Excel"
-              sub=".xlsx with formatted columns"
+              sub="Locked sheet with accounting figures"
               loading={loading === 'excel'}
               onClick={exportExcel}
             />

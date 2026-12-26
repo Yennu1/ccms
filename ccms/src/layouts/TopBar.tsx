@@ -5,6 +5,8 @@ import { useSettings } from '../contexts/SettingsContext'
 import { useSidebar } from '../contexts/SidebarContext'
 import { supabase } from '../lib/supabase'
 import { ThemeToggle } from '../components/ThemeToggle'
+import { AlertsBell } from '../components/AlertsBell'
+import { FinanceUnlocked } from '../components/FinanceUnlocked'
 
 // ─── Role labels (same as Sidebar) ────────────────────────────────────────────
 const ROLE_LABELS: Record<string, string> = {
@@ -109,6 +111,12 @@ function getBreadcrumbs(pathname: string): BreadcrumbSegment[] {
       { label: 'Expenses', isLast: true },
     ]
   }
+  if (pathname === '/donations/activity') {
+    return [
+      { label: 'Finance', isLast: false },
+      { label: 'Activity', isLast: true },
+    ]
+  }
   if (pathname === '/donations/expenses/new') {
     return [
       { label: 'Finance', isLast: false },
@@ -121,6 +129,13 @@ function getBreadcrumbs(pathname: string): BreadcrumbSegment[] {
       { label: 'Finance', isLast: false },
       { label: 'Expenses', isLast: false },
       { label: 'Edit Expense', isLast: true },
+    ]
+  }
+  if (/^\/donations\/expenses\/[^/]+$/.test(pathname)) {
+    return [
+      { label: 'Finance', isLast: false },
+      { label: 'Expenses', isLast: false },
+      { label: 'Expense', isLast: true },
     ]
   }
   if (/^\/donations\/[^/]+$/.test(pathname)) {
@@ -636,6 +651,8 @@ export function TopBar() {
             </button>
           )}
 
+          {!(isMobile && mobileSearchOpen) && <FinanceUnlocked compact={isMobile} />}
+
           {/* Theme toggle */}
           <ThemeToggle />
 
@@ -665,32 +682,7 @@ export function TopBar() {
           </button>
           )}
 
-          {/* Bell */}
-          {!isMobile && (
-          <button
-            className="topbar-icon-btn"
-            style={{
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              padding: 4,
-              color: '#9CA3AF',
-              display: 'flex',
-              alignItems: 'center',
-              borderRadius: 6,
-              transition: 'color 0.12s',
-            }}
-            aria-label="Notifications"
-          >
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-              <path
-                d="M10 2.5a5.5 5.5 0 0 0-5.5 5.5v3.5l-1.25 1.75A.75.75 0 0 0 3.87 14.5h12.26a.75.75 0 0 0 .62-1.25L15.5 11.5V8A5.5 5.5 0 0 0 10 2.5Z"
-                stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" fill="none"
-              />
-              <path d="M8 14.5a2 2 0 0 0 4 0" stroke="currentColor" strokeWidth="1.5" fill="none" />
-            </svg>
-          </button>
-          )}
+          {!(isMobile && mobileSearchOpen) && <AlertsBell />}
 
           {/* Org trigger + dropdown — hidden while mobile search is open */}
           {!(isMobile && mobileSearchOpen) && (

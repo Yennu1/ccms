@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { format } from 'date-fns'
+import { downloadLockedExcel, listRows } from '../../lib/lockedExcel'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 
@@ -723,23 +724,19 @@ export function MinistryDetailPage() {
 
   const handleExportMembers = () => {
     if (allMembers.length === 0) { toast.info('No members to export'); return }
-    const rows = [
-      ['Name', 'Member Number', 'Group', 'Role', 'Joined At', 'Status'],
-      ...allMembers.map(m => [
+    downloadLockedExcel({
+      filename: `${(ministry?.name ?? 'ministry').replace(/\s+/g, '-')}-members`,
+      sheetName: 'Members',
+      freeze: { rows: 1, columns: 1 },
+      rows: listRows(['Name', 'Member Number', 'Group', 'Role', 'Joined At', 'Status'], allMembers.map(m => [
         m.member ? `${m.member.first_name} ${m.member.last_name}` : '',
         m.member?.member_number ?? '',
         m.group?.name ?? '',
         m.role,
         m.joined_at ? format(new Date(m.joined_at), 'yyyy-MM-dd') : '',
         m.member?.membership_status ?? '',
-      ]),
-    ]
-    const csv = rows.map(r => r.map(v => `"${v}"`).join(',')).join('\n')
-    const blob = new Blob([csv], { type: 'text/csv' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a'); a.href = url
-    a.download = `${ministry?.name ?? 'ministry'}-members.csv`
-    a.click(); URL.revokeObjectURL(url)
+      ])),
+    })
     toast.success('Members exported')
   }
 
@@ -808,7 +805,7 @@ export function MinistryDetailPage() {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button onClick={handleExportMembers} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 36, padding: '0 14px', borderRadius: 8, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', color: 'var(--dm-text-body)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 13, cursor: 'pointer' }} onMouseEnter={e => (e.currentTarget.style.borderColor = 'var(--dm-border-strong)')} onMouseLeave={e => (e.currentTarget.style.borderColor = 'var(--dm-border)')}>
-            <DownloadIcon /> Export Members
+            <DownloadIcon /> Export to Excel
           </button>
           {canManage && (
             ministry.ministry_type === 'standalone' ? (

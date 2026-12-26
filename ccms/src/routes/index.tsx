@@ -22,7 +22,9 @@ import { AddPledgePage } from '../pages/donations/AddPledgePage'
 import { EditTransactionPage } from '../pages/donations/EditTransactionPage'
 import { EditPledgePage } from '../pages/donations/EditPledgePage'
 import { ExpensesPage } from '../pages/donations/ExpensesPage'
+import { ActivityPage } from '../pages/donations/ActivityPage'
 import { AddExpensePage } from '../pages/donations/AddExpensePage'
+import { ExpenseDetailPage } from '../pages/donations/ExpenseDetailPage'
 import { EditExpensePage } from '../pages/donations/EditExpensePage'
 import { EventsListPage } from '../pages/events/EventsListPage'
 import { CreateEventPage } from '../pages/events/CreateEventPage'
@@ -85,7 +87,9 @@ export const router = createBrowserRouter([
           { path: '/donations/pledges/new', element: <AddPledgePage /> },
           { path: '/donations/pledges/:id/edit', element: <EditPledgePage /> },
           { path: '/donations/expenses', element: <ExpensesPage /> },
+          { path: '/donations/activity', element: <ActivityPage /> },
           { path: '/donations/expenses/new', element: <AddExpensePage /> },
+          { path: '/donations/expenses/:id', element: <ExpenseDetailPage /> },
           { path: '/donations/expenses/:id/edit', element: <EditExpensePage /> },
           { path: '/donations/:id/edit', element: <EditTransactionPage /> },
           { path: '/donations/:id', element: <TransactionDetailPage /> },

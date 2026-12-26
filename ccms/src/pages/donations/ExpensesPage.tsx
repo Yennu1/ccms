@@ -1,7 +1,10 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
+import { fetchAll } from '../../lib/fetchAll'
+import { formatDay } from '../../lib/givingMonth'
+import { downloadLockedExcel, listRows } from '../../lib/lockedExcel'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSidebar } from '../../contexts/SidebarContext'
 import { useMoney } from '../../contexts/CurrencyContext'
@@ -19,6 +22,10 @@ interface ExpenseRow {
   notes: string | null
   branch_id: string
   created_at: string
+  is_voided: boolean
+  void_reason: string | null
+  voided_by_name: string | null
+  corrects_id: string | null
   transaction_categories: { id: string; name: string } | null
 }
 
@@ -92,25 +99,6 @@ function ExportIcon() {
   )
 }
 
-function EditIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-      <path d="M9.5 2.5L11.5 4.5L4.5 11.5H2.5V9.5L9.5 2.5Z"
-        stroke="currentColor" strokeWidth="1.3"
-        strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-function TrashIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-      <path d="M2.5 3.5h9M5.5 3.5V2a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5M3.5 3.5l.5 8a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1l.5-8"
-        stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
 function ChevronIcon({ dir }: { dir: 'left' | 'right' }) {
   return (
     <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -144,6 +132,17 @@ function ReceiptIcon() {
       <path d="M7 4h14v20l-2.5-1.7L16 24l-2.5-1.7L11 24l-2.5-1.7L6 24V4Z" stroke="#4F6BED" strokeWidth="1.6" strokeLinejoin="round" fill="none" />
       <path d="M10.5 9h7M10.5 13h7M10.5 17h4" stroke="#4F6BED" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
+  )
+}
+
+/** 'Voided' or 'Corrected 25 Dec 2026'. Ordinary expenses need no label. */
+function StatusPill({ expense }: { expense: ExpenseRow }) {
+  if (!expense.is_voided && !expense.corrects_id) return null
+  const look = expense.is_voided ? { background: '#FEE2E2', color: '#B91C1C' } : { background: '#E8ECF9', color: '#3349C7' }
+  return (
+    <span style={{ ...look, display: 'inline-block', padding: '2px 8px', borderRadius: 999, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, whiteSpace: 'nowrap' }}>
+      {expense.is_voided ? 'Voided' : `Corrected ${formatDay(new Date(expense.created_at))}`}
+    </span>
   )
 }
 
@@ -228,8 +227,6 @@ export function ExpensesPage() {
   const [categories, setCategories] = useState<Category[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
   const [loading, setLoading] = useState(true)
-  const [exportOpen, setExportOpen] = useState(false)
-  const exportRef = useRef<HTMLDivElement>(null)
 
   const [search, setSearch] = useState('')
   const [dateRange, setDateRange] = useState<DateRange>('this-month')
@@ -244,11 +241,14 @@ export function ExpensesPage() {
     const fetchData = async () => {
       setLoading(true)
       const [expResult, catResult, branchResult] = await Promise.all([
-        supabase
+        fetchAll((from, to) => supabase
           .from('expenses')
           .select('*, transaction_categories(id, name)')
           .eq('org_id', user.org_id)
-          .order('expense_date', { ascending: false }),
+          .order('expense_date', { ascending: false })
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to)),
         supabase
           .from('transaction_categories')
           .select('id, name')
@@ -274,16 +274,8 @@ export function ExpensesPage() {
     fetchData()
   }, [user?.org_id])
 
-  const handleDelete = async (id: string) => {
-    if (!window.confirm('Delete this expense? This cannot be undone.')) return
-    const { error } = await supabase.from('expenses').delete().eq('id', id)
-    if (error) {
-      toast.error(error.message)
-    } else {
-      setExpenses(prev => prev.filter(e => e.id !== id))
-      toast.success('Expense deleted')
-    }
-  }
+  // Voided expenses stay in the list but never count in a total.
+  const counted = useMemo(() => expenses.filter(e => !e.is_voided), [expenses])
 
   // ─── Stats ──────────────────────────────────────────────────────────────────
 
@@ -294,16 +286,16 @@ export function ExpensesPage() {
   const startOfYear = new Date(now.getFullYear(), 0, 1).toISOString().split('T')[0]
 
   const thisMonthExpenses = useMemo(() =>
-    expenses.filter(e => e.expense_date >= startOfMonth),
-    [expenses, startOfMonth]
+    counted.filter(e => e.expense_date >= startOfMonth),
+    [counted, startOfMonth]
   )
   const lastMonthExpenses = useMemo(() =>
-    expenses.filter(e => e.expense_date >= startOfLastMonth && e.expense_date <= endOfLastMonth),
-    [expenses, startOfLastMonth, endOfLastMonth]
+    counted.filter(e => e.expense_date >= startOfLastMonth && e.expense_date <= endOfLastMonth),
+    [counted, startOfLastMonth, endOfLastMonth]
   )
   const thisYearExpenses = useMemo(() =>
-    expenses.filter(e => e.expense_date >= startOfYear),
-    [expenses, startOfYear]
+    counted.filter(e => e.expense_date >= startOfYear),
+    [counted, startOfYear]
   )
 
   const totalThisMonth = thisMonthExpenses.reduce((s, e) => s + e.amount, 0)
@@ -371,61 +363,25 @@ export function ExpensesPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
-  useEffect(() => {
-    if (!exportOpen) return
-    function close(e: MouseEvent) {
-      if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
-        setExportOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [exportOpen])
+  const amountHeading = `Amount (${currencyCode})`
+  const exportHeadings = ['Category', amountHeading, 'Payment Method', 'Date', 'Notes', 'Status', 'Voided By', 'Void Reason']
+  const exportRow = (e: ExpenseRow) => [
+    e.transaction_categories?.name ?? '—', Number(e.amount), e.payment_method, e.expense_date, e.notes ?? '—',
+    e.is_voided ? 'Voided' : e.corrects_id ? `Corrected ${formatDay(new Date(e.created_at))}` : 'Confirmed', e.voided_by_name ?? '', e.void_reason ?? '',
+  ]
 
-  const handleExportExcel = async () => {
+  const handleExportExcel = () => {
     if (!expenses || expenses.length === 0) {
       toast.error('No expenses to export')
       return
     }
-    const XLSX = await import('xlsx')
-    const rows = expenses.map(e => ({
-      'Category': e.transaction_categories?.name ?? '—',
-      [`Amount (${currencyCode})`]: e.amount,
-      'Payment Method': e.payment_method,
-      'Date': e.expense_date,
-      'Notes': e.notes ?? '—',
-    }))
-    const ws = XLSX.utils.json_to_sheet(rows)
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, 'Expenses')
-    XLSX.writeFile(wb, `ccms-expenses-${new Date().toISOString().split('T')[0]}.xlsx`)
+    downloadLockedExcel({
+      filename: `ccms-expenses-${new Date().toISOString().split('T')[0]}`,
+      sheetName: 'Expenses',
+      freeze: { rows: 1, columns: 0 },
+      rows: listRows(exportHeadings, expenses.map(exportRow), [amountHeading]),
+    })
     toast.success('Exported as Excel successfully')
-  }
-
-  const handleExport = () => {
-    if (!expenses || expenses.length === 0) {
-      toast.error('No expenses to export')
-      return
-    }
-    const headers = ['Category', `Amount (${currencyCode})`, 'Payment Method', 'Date', 'Notes']
-    const rows = expenses.map(e => [
-      e.transaction_categories?.name ?? '—',
-      e.amount.toFixed(2),
-      e.payment_method,
-      e.expense_date,
-      e.notes ?? '—',
-    ])
-    const csv = [headers, ...rows]
-      .map(row => row.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))
-      .join('\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `ccms-expenses-${new Date().toISOString().split('T')[0]}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
-    toast.success('Expenses exported successfully')
   }
 
   const inputStyle: React.CSSProperties = {
@@ -484,7 +440,6 @@ export function ExpensesPage() {
       <style>{`
         @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
         .exp-row:hover { background: var(--dm-bg-muted) !important; }
-        .exp-row:hover .row-actions { opacity: 1 !important; }
         .filter-select-e:focus { border-color: #4F6BED !important; outline: none; }
         .filter-input-e:focus { border-color: #4F6BED !important; }
         .icon-mini:hover { background: var(--dm-bg-muted) !important; color: var(--dm-text-ink) !important; }
@@ -503,63 +458,23 @@ export function ExpensesPage() {
           <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: '#6B7280' }}>
             {loading
               ? 'Loading…'
-              : `${formatMoney(totalThisMonth)} spent this month · ${thisMonthExpenses.length} expenses`
+              : `${formatMoney(totalThisMonth)} spent this month · ${thisMonthExpenses.filter(e => !e.corrects_id).length} expenses`
             }
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div ref={exportRef} style={{ position: 'relative' }}>
-            <button
-              onClick={() => setExportOpen(o => !o)}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 8,
-                height: 36, padding: '0 14px', borderRadius: 8,
-                border: '0.5px solid var(--dm-border)', background: exportOpen ? 'var(--dm-bg-muted)' : 'var(--dm-bg-card)', color: 'var(--dm-text-body)',
-                fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                fontWeight: 600, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap',
-              }}
-            >
-              <ExportIcon /> Export
-              <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                <path d="M2 3.5l3 3 3-3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-            {exportOpen && (
-              <div style={{
-                position: 'absolute', top: 'calc(100% + 4px)', right: 0,
-                background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)',
-                borderRadius: 8, boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
-                zIndex: 100, minWidth: 180, padding: '4px 0',
-              }}>
-                <button
-                  onClick={() => { handleExport(); setExportOpen(false) }}
-                  style={{
-                    display: 'block', width: '100%', padding: '9px 14px',
-                    background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left',
-                    fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                    fontSize: 13, color: '#374151',
-                  }}
-                  onMouseEnter={e => (e.currentTarget.style.background = 'var(--dm-bg-muted)')}
-                  onMouseLeave={e => (e.currentTarget.style.background = 'none')}
-                >
-                  Export as CSV
-                </button>
-                <button
-                  onClick={() => { handleExportExcel(); setExportOpen(false) }}
-                  style={{
-                    display: 'block', width: '100%', padding: '9px 14px',
-                    background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left',
-                    fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                    fontSize: 13, color: '#374151',
-                  }}
-                  onMouseEnter={e => (e.currentTarget.style.background = 'var(--dm-bg-muted)')}
-                  onMouseLeave={e => (e.currentTarget.style.background = 'none')}
-                >
-                  Export as Excel (.xlsx)
-                </button>
-              </div>
-            )}
-          </div>
+          <button
+            onClick={handleExportExcel}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8,
+              height: 36, padding: '0 14px', borderRadius: 8,
+              border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', color: 'var(--dm-text-body)',
+              fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
+              fontWeight: 600, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap',
+            }}
+          >
+            <ExportIcon /> Export to Excel
+          </button>
           <button
             onClick={() => navigate('/donations/expenses/new')}
             style={{
@@ -604,6 +519,7 @@ export function ExpensesPage() {
           { label: 'Transactions', active: false, onClick: () => navigate('/donations') },
           { label: 'Pledges', active: false, onClick: () => navigate('/donations/pledges') },
           { label: 'Expenses', active: true, onClick: () => {} },
+          { label: 'Activity', active: false, onClick: () => navigate('/donations/activity') },
         ].map(tab => (
           <button
             key={tab.label}
@@ -709,19 +625,21 @@ export function ExpensesPage() {
               <tr
                 key={e.id}
                 className="exp-row"
+                onClick={() => navigate(`/donations/expenses/${e.id}`)}
                 style={{
                   borderBottom: '0.5px solid var(--dm-border-soft)',
                   height: 56, background: 'var(--dm-bg-card)',
-                  transition: 'background 0.1s',
+                  transition: 'background 0.1s', cursor: 'pointer',
                 }}
               >
                 <td style={{ padding: '0 18px' }}>
                   <CategoryPill categoryId={e.category_id} categoryName={e.transaction_categories?.name ?? ''} />
                 </td>
                 <td style={{ padding: '0 18px', textAlign: 'right' }}>
-                  <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: 'var(--dm-text-ink)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                  <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: e.is_voided ? 'var(--dm-text-muted)' : 'var(--dm-text-ink)', textDecoration: e.is_voided ? 'line-through' : undefined, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                     {formatMoney(e.amount)}
                   </span>
+                  <div><StatusPill expense={e} /></div>
                 </td>
                 <td style={{ padding: '0 18px' }}>
                   <MethodPill method={e.payment_method} />
@@ -740,24 +658,14 @@ export function ExpensesPage() {
                   </span>
                 </td>
                 <td style={{ padding: '0 12px' }}>
-                  <div className="row-actions" style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, opacity: 1 }}>
-                    <button
-                      className="icon-mini"
-                      aria-label="Edit expense"
-                      onClick={() => navigate(`/donations/expenses/${e.id}/edit`)}
-                      style={{ width: 28, height: 28, borderRadius: 6, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', display: 'grid', placeItems: 'center', color: 'var(--dm-text-secondary)', cursor: 'pointer' }}
-                    >
-                      <EditIcon />
-                    </button>
-                    <button
-                      className="icon-mini"
-                      aria-label="Delete expense"
-                      onClick={() => handleDelete(e.id)}
-                      style={{ width: 28, height: 28, borderRadius: 6, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', display: 'grid', placeItems: 'center', color: '#EF4444', cursor: 'pointer' }}
-                    >
-                      <TrashIcon />
-                    </button>
-                  </div>
+                  <button
+                    className="icon-mini"
+                    aria-label="View expense"
+                    onClick={click => { click.stopPropagation(); navigate(`/donations/expenses/${e.id}`) }}
+                    style={{ width: 28, height: 28, borderRadius: 6, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', display: 'grid', placeItems: 'center', color: 'var(--dm-text-secondary)', cursor: 'pointer' }}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  </button>
                 </td>
               </tr>
             ))}
@@ -779,7 +687,7 @@ export function ExpensesPage() {
               paginated.map(e => (
                 <div
                   key={e.id}
-                  onClick={() => navigate(`/donations/expenses/${e.id}/edit`)}
+                  onClick={() => navigate(`/donations/expenses/${e.id}`)}
                   style={{
                     background: 'var(--dm-bg-card)',
                     border: '0.5px solid var(--dm-border-soft)',
@@ -791,7 +699,7 @@ export function ExpensesPage() {
                 >
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
                     <CategoryPill categoryId={e.category_id} categoryName={e.transaction_categories?.name ?? ''} />
-                    <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 14, fontWeight: 600, color: 'var(--dm-text-ink)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                    <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 14, fontWeight: 600, color: e.is_voided ? 'var(--dm-text-muted)' : 'var(--dm-text-ink)', textDecoration: e.is_voided ? 'line-through' : undefined, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
                       {formatMoney(e.amount)}
                     </span>
                   </div>
@@ -800,6 +708,7 @@ export function ExpensesPage() {
                       {formatDate(e.expense_date)}
                     </span>
                     <MethodPill method={e.payment_method} />
+                    <StatusPill expense={e} />
                   </div>
                   {e.notes && (
                     <div style={{ marginTop: 8, paddingTop: 8, borderTop: '0.5px solid var(--dm-border-soft)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12.5, color: 'var(--dm-text-body)' }}>

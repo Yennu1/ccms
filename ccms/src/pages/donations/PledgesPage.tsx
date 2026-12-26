@@ -361,6 +361,7 @@ export function PledgesPage() {
           { label: 'Transactions', active: false, onClick: () => navigate('/donations') },
           { label: 'Pledges', active: true, onClick: () => {} },
           { label: 'Expenses', active: false, onClick: () => navigate('/donations/expenses') },
+          { label: 'Activity', active: false, onClick: () => navigate('/donations/activity') },
         ].map(tab => (
           <button
             key={tab.label}

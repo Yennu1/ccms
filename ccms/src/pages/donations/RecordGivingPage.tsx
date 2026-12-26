@@ -7,6 +7,10 @@ import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMoney } from '../../contexts/CurrencyContext'
+import { GivingMonthCard, GivingMonthToggle } from '../../components/GivingMonth'
+import {
+  checkGivingMonth, closedMonthMessage, formatMonth, givingMonthColumns, givingMonthFields, isMonthClosed,
+} from '../../lib/givingMonth'
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -24,7 +28,9 @@ const givingSchema = z.object({
   reference_number: z.string().optional(),
   notes:            z.string().optional(),
   branch_id:        z.string().min(1, 'Please select a branch'),
+  ...givingMonthFields,
 }).superRefine((data, ctx) => {
+  checkGivingMonth(data, ctx)
   if (!data.category_id || data.category_id.length === 0) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Please select a category', path: ['category_id'] })
   }
@@ -103,7 +109,7 @@ export function RecordGivingPage() {
   const [momoNumber,         setMomoNumber]         = useState('')
 
   const {
-    register, handleSubmit, setValue, watch,
+    register, handleSubmit, setValue, watch, clearErrors, setFocus,
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(givingSchema),
@@ -113,6 +119,7 @@ export function RecordGivingPage() {
       is_anonymous:     false,
       is_collective:    false,
       offering_type:    'Sunday Offering',
+      other_month:      false,
     },
   })
 
@@ -129,6 +136,9 @@ export function RecordGivingPage() {
   const transactionDate    = watch('transaction_date')
   const selectedEventId    = watch('event_id')
   const offeringType       = watch('offering_type')
+  const otherMonth         = watch('other_month')
+  const creditMonth        = watch('credit_month')
+  const creditNote         = watch('credit_note')
 
   const selectedMember   = members.find(m => m.id === selectedMemberId)
   const selectedCategory = categories.find(c => c.id === selectedCategoryId)
@@ -188,7 +198,7 @@ export function RecordGivingPage() {
     load()
   }, [user?.org_id, setValue])
 
-  const onSubmit = async (data: FormValues) => {
+  const save = async (data: FormValues, addAnother: boolean) => {
     if (!user) return
     setSubmitting(true)
 
@@ -207,14 +217,24 @@ export function RecordGivingPage() {
       notes:            data.notes || null,
       recorded_by:      user.id,
       is_collective:    data.is_collective,
+      ...givingMonthColumns(data),
     })
     setSubmitting(false)
-    if (!error) {
-      toast.success(data.is_collective ? 'Collective offering recorded' : 'Giving recorded successfully')
-      navigate('/donations')
-    } else {
+    if (error) {
       toast.error(error.message)
+      return
     }
+    if (addAnother) {
+      // Keep the member, category, date and reference; the next entry needs its own amount and month.
+      toast.success(`${formatMoney(data.amount)} saved for ${formatMonth(givingMonthColumns(data).credit_month)}`)
+      setValue('amount', undefined as unknown as number)
+      setValue('credit_month', undefined)
+      clearErrors()
+      setFocus('amount')
+      return
+    }
+    toast.success(data.is_collective ? 'Collective offering recorded' : 'Giving recorded successfully')
+    navigate('/donations')
   }
 
   // ─── Style shorthands ──────────────────────────────────────────────────────
@@ -322,7 +342,7 @@ export function RecordGivingPage() {
         )}
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <form onSubmit={handleSubmit(data => save(data, false))}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 20, alignItems: 'start' }}>
 
           {/* ── Left column ── */}
@@ -583,16 +603,34 @@ export function RecordGivingPage() {
                   </select>
                 </div>
                 <div>
-                  <label style={fieldLabel}>Date</label>
-                  <input className="rg-input" type="date" {...register('transaction_date')} style={{ ...inputBase, fontFamily: "'IBM Plex Mono', monospace" }} />
-                  {errors.transaction_date && <div style={errorStyle}>{errors.transaction_date.message}</div>}
+                  <label htmlFor="transaction_date" style={fieldLabel}>Date received</label>
+                  <input id="transaction_date" className="rg-input" type="date" {...register('transaction_date')} style={{ ...inputBase, fontFamily: "'IBM Plex Mono', monospace" }} />
+                  {(errors.transaction_date || isMonthClosed(transactionDate)) && (
+                    <div role="alert" style={errorStyle}>{errors.transaction_date?.message ?? closedMonthMessage(transactionDate)}</div>
+                  )}
                 </div>
                 <div>
                   <label style={fieldLabel}>Reference Number (optional)</label>
                   <input className="rg-input" type="text" placeholder="Auto-generated if left blank" {...register('reference_number')} style={{ ...inputBase, fontFamily: "'IBM Plex Mono', monospace" }} />
                 </div>
               </div>
+              <GivingMonthToggle
+                on={otherMonth}
+                onChange={on => { setValue('other_month', on); clearErrors(['credit_month', 'credit_note']) }}
+              />
             </div>
+
+            {otherMonth && (
+              <GivingMonthCard
+                receivedDate={transactionDate}
+                month={creditMonth}
+                note={creditNote}
+                monthError={errors.credit_month?.message}
+                noteError={errors.credit_note?.message}
+                onMonthChange={m => { setValue('credit_month', m); clearErrors('credit_month') }}
+                onNoteChange={n => { setValue('credit_note', n); clearErrors('credit_note') }}
+              />
+            )}
 
             {/* Section 4: Notes */}
             <div style={card}>
@@ -678,11 +716,19 @@ export function RecordGivingPage() {
                     </span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: '#9CA3AF' }}>Date</span>
+                    <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: '#9CA3AF' }}>Date received</span>
                     <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: '#374151' }}>
                       {transactionDate || '—'}
                     </span>
                   </div>
+                  {otherMonth && (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: '#9CA3AF' }}>Giving is for</span>
+                      <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: '#374151', fontWeight: 600 }}>
+                        {formatMonth(creditMonth)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -705,6 +751,15 @@ export function RecordGivingPage() {
             style={{ height: 36, padding: '0 16px', borderRadius: 8, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: 'var(--dm-text-body)', cursor: 'pointer', transition: 'background 0.12s' }}
           >
             Discard
+          </button>
+          <button
+            type="button"
+            className="rg-action-btn"
+            disabled={submitting}
+            onClick={handleSubmit(data => save(data, true))}
+            style={{ height: 36, padding: '0 16px', borderRadius: 8, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: 'var(--dm-text-body)', cursor: submitting ? 'not-allowed' : 'pointer', transition: 'background 0.12s' }}
+          >
+            Save and add another
           </button>
           <button
             type="submit"

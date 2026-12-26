@@ -3,8 +3,15 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
+import { CorrectEntryDialog } from '../../components/CorrectEntryDialog'
+import { VoidEntryDialog, VoidStamp } from '../../components/VoidEntryDialog'
+import { roleLabel } from '../../lib/roleLabel'
 import { buildWhatsAppLink } from '../../lib/phone'
 import { useMoney } from '../../contexts/CurrencyContext'
+import { useFinancePin } from '../../contexts/FinancePinContext'
+import { useSidebar } from '../../contexts/SidebarContext'
+import { EntryHistory } from '../../components/EntryHistory'
+import { formatDay, formatMonth, isForAnotherMonth, isMonthClosed, monthClosesOn } from '../../lib/givingMonth'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -13,6 +20,8 @@ interface TxDetail {
   amount: number
   payment_method: string
   transaction_date: string
+  credit_month: string
+  credit_note: string | null
   reference_number: string | null
   notes: string | null
   branch_id: string | null
@@ -20,12 +29,20 @@ interface TxDetail {
   category_id: string | null
   event_id: string | null
   created_at: string
+  is_voided: boolean
+  voided_at: string | null
+  voided_by_name: string | null
+  voided_by_role: string | null
+  void_reason: string | null
+  corrects_id: string | null
   transaction_categories: { id: string; name: string } | null
   member: { id: string; first_name: string; last_name: string; member_number: string; phone: string | null } | null
   branches: { id: string; name: string } | null
   events: { id: string; name: string; starts_at: string } | null
   recorder: { id: string; full_name: string } | null
 }
+
+interface Correction { id: string; amount: number; created_at: string; notes: string | null }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -105,67 +122,12 @@ function calculateStreak(txDates: string[]): number {
   return streak
 }
 
-function DeleteTransactionModal({
-  amount, memberName, categoryName, dateStr, onClose, onConfirm, deleting,
-}: {
-  amount: number
-  memberName: string
-  categoryName: string
-  dateStr: string
-  onClose: () => void
-  onConfirm: () => void
-  deleting: boolean
-}) {
-  const { formatMoney } = useMoney()
-  return (
-    <div
-      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}
-      onClick={e => { if (e.target === e.currentTarget) onClose() }}
-    >
-      <div style={{ background: 'var(--dm-bg-card)', borderRadius: 12, border: '0.5px solid var(--dm-border)', padding: 24, width: 420, maxWidth: '90vw', boxShadow: '0 8px 32px rgba(0,0,0,0.12)' }}>
-        <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 16, color: '#DC2626', marginBottom: 14 }}>
-          Delete this transaction?
-        </div>
-        <div style={{
-          background: 'var(--dm-bg-muted)', borderRadius: 8, padding: 14, marginBottom: 16,
-          fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-body)', lineHeight: 1.8,
-        }}>
-          <div><strong>{formatMoney(amount)}</strong> &middot; {categoryName}</div>
-          <div>{memberName}</div>
-          <div style={{ color: 'var(--dm-text-secondary)' }}>{dateStr}</div>
-        </div>
-        <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-secondary)', marginBottom: 20 }}>
-          This removes the record permanently and cannot be undone. It will no longer count in any totals or reports.
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-          <button
-            onClick={onClose}
-            style={{ padding: '8px 16px', borderRadius: 8, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', color: 'var(--dm-text-body)', cursor: 'pointer', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13 }}
-          >
-            Cancel
-          </button>
-          <button
-            onClick={onConfirm}
-            disabled={deleting}
-            style={{
-              padding: '8px 16px', borderRadius: 8, border: 'none',
-              background: '#DC2626', color: 'white',
-              cursor: deleting ? 'not-allowed' : 'pointer', opacity: deleting ? 0.6 : 1,
-              fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13,
-            }}
-          >
-            {deleting ? 'Deleting…' : 'Delete Transaction'}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function TransactionDetailPage() {
   const { formatMoney } = useMoney()
+  const { ensurePin } = useFinancePin()
+  const { isMobile } = useSidebar()
   const navigate = useNavigate()
   const { id }   = useParams<{ id: string }>()
   const { user } = useAuth()
@@ -176,8 +138,11 @@ export function TransactionDetailPage() {
   const [ytdTotal,  setYtdTotal]  = useState(0)
   const [streak,    setStreak]    = useState(0)
   const [history,   setHistory]   = useState<{ month: string; amount: number }[]>([])
-  const [deleting,  setDeleting]  = useState(false)
-  const [showDeleteModal, setShowDeleteModal] = useState(false)
+  // Corrections made to this gift after its month closed.
+  const [corrections, setCorrections] = useState<Correction[]>([])
+  const [correcting, setCorrecting] = useState(false)
+  const [voiding,   setVoiding]   = useState(false)
+  const [reload,    setReload]    = useState(0)
   const [orgName,   setOrgName]   = useState('')
 
   useEffect(() => {
@@ -187,8 +152,9 @@ export function TransactionDetailPage() {
       const { data, error } = await supabase
         .from('transactions')
         .select(`
-          id, amount, payment_method, transaction_date, reference_number,
+          id, amount, payment_method, transaction_date, credit_month, credit_note, reference_number,
           notes, branch_id, member_id, category_id, event_id, created_at,
+          is_voided, voided_at, voided_by_name, voided_by_role, void_reason, corrects_id,
           transaction_categories(id, name),
           member:members!transactions_member_id_fkey(id, first_name, last_name, member_number, phone),
           branches(id, name),
@@ -205,6 +171,14 @@ export function TransactionDetailPage() {
       }
 
       const txData = data as unknown as TxDetail
+      const fixes = await supabase
+        .from('transactions')
+        .select('id, amount, created_at, notes')
+        .eq('corrects_id', txData.id)
+        .eq('is_voided', false)
+        .order('created_at')
+      if (fixes.error) toast.error('Could not load the corrections on this gift')
+      setCorrections((fixes.data ?? []) as Correction[])
       setTx(txData)
 
       // Fetch member stats if we have a member
@@ -221,12 +195,14 @@ export function TransactionDetailPage() {
             .select('amount')
             .eq('org_id', user.org_id)
             .eq('member_id', txData.member_id)
+            .eq('is_voided', false)
             .gte('transaction_date', yearStart),
           supabase
             .from('transactions')
-            .select('amount, transaction_date')
+            .select('amount, transaction_date, corrects_id')
             .eq('org_id', user.org_id)
             .eq('member_id', txData.member_id)
+            .eq('is_voided', false)
             .gte('transaction_date', sixMonthsAgoStr)
             .order('transaction_date', { ascending: true }),
         ])
@@ -239,10 +215,10 @@ export function TransactionDetailPage() {
           // Build per-month totals for last 6 months
           const grouped: Record<string, number> = {}
           const dates: string[] = []
-          histRes.data.forEach((r: { amount: number; transaction_date: string }) => {
+          histRes.data.forEach((r: { amount: number; transaction_date: string; corrects_id: string | null }) => {
             const mo = r.transaction_date.slice(0, 7)
             grouped[mo] = (grouped[mo] ?? 0) + r.amount
-            dates.push(r.transaction_date)
+            if (!r.corrects_id) dates.push(r.transaction_date)
           })
           const monthsArr: { month: string; amount: number }[] = []
           for (let i = 5; i >= 0; i--) {
@@ -260,7 +236,7 @@ export function TransactionDetailPage() {
       setLoading(false)
     }
     fetchTransaction()
-  }, [id, user])
+  }, [id, user, reload])
 
   useEffect(() => {
     if (!user?.org_id) return
@@ -268,20 +244,8 @@ export function TransactionDetailPage() {
       .then(({ data }) => { if (data) setOrgName(data.name) })
   }, [user?.org_id])
 
-  const handleDelete = () => setShowDeleteModal(true)
-
-  const confirmDelete = async () => {
-    if (!tx) return
-    setDeleting(true)
-    const { error } = await supabase.from('transactions').delete().eq('id', tx.id)
-    setDeleting(false)
-    if (error) {
-      toast.error(error.message)
-    } else {
-      toast.success('Transaction deleted')
-      navigate('/donations')
-    }
-  }
+  // What the gift counts as once its corrections are added.
+  const amountNow = tx ? corrections.reduce((total, c) => total + c.amount, tx.amount) : 0
 
   const handleEmailReceipt = () => {
     if (!tx) return
@@ -290,7 +254,7 @@ export function TransactionDetailPage() {
       : 'Anonymous'
     const catName = tx.transaction_categories?.name ?? '—'
     const body = encodeURIComponent(
-      `OFFICIAL GIVING RECEIPT\n\n${orgName}\n\nMember: ${memberName}\nCategory: ${catName}\nAmount: ${formatMoney(tx.amount)}\nDate: ${formatDate(tx.transaction_date)}\nReference: ${tx.reference_number ?? tx.id}\n\nGod loves a cheerful giver. Thank you for your faithfulness.`
+      `OFFICIAL GIVING RECEIPT\n\n${orgName}\n\nMember: ${memberName}\nCategory: ${catName}\nAmount: ${formatMoney(amountNow)}\nDate: ${formatDate(tx.transaction_date)}\nReference: ${tx.reference_number ?? tx.id}\n\nGod loves a cheerful giver. Thank you for your faithfulness.`
     )
     window.location.href = `mailto:?subject=Giving Receipt — ${formatDate(tx.transaction_date)}&body=${body}`
   }
@@ -299,7 +263,7 @@ export function TransactionDetailPage() {
     if (!tx) return
     const memberName = tx.member ? `${tx.member.first_name} ${tx.member.last_name}` : 'Friend'
     const catName = tx.transaction_categories?.name ?? 'Giving'
-    const message = `Hi ${memberName}, thank you for your ${catName.toLowerCase()} of ${formatMoney(tx.amount)} on ${formatDate(tx.transaction_date)} to ${orgName}. Reference: ${tx.reference_number ?? tx.id}. God bless you for your faithfulness!`
+    const message = `Hi ${memberName}, thank you for your ${catName.toLowerCase()} of ${formatMoney(amountNow)} on ${formatDate(tx.transaction_date)} to ${orgName}. Reference: ${tx.reference_number ?? tx.id}. God bless you for your faithfulness!`
     const link = buildWhatsAppLink(tx.member?.phone, message)
     if (!link) {
       toast.error('No valid phone number on file for this member')
@@ -379,6 +343,9 @@ export function TransactionDetailPage() {
   const lastName  = tx.member?.last_name ?? ''
   const { bg: avBg, color: avColor } = getAvatarColor(firstName, lastName)
   const initials = `${firstName[0] ?? 'A'}${lastName[0] ?? ''}`.toUpperCase()
+  const isCorrection = !!tx.corrects_id
+  const isClosed = isMonthClosed(tx.transaction_date)
+  const hasReceipt = !tx.is_voided && !isCorrection && amountNow > 0
   const maxHistory = Math.max(...history.map(h => h.amount), 1)
 
   return (
@@ -417,10 +384,10 @@ export function TransactionDetailPage() {
             {tx.reference_number ?? tx.id}
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button
+        {!tx.is_voided && <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8 }}>
+          {!isClosed && !isCorrection && <button
             className="td-action"
-            onClick={() => navigate(`/donations/${id}/edit`)}
+            onClick={async () => { if (await ensurePin()) navigate(`/donations/${id}/edit`) }}
             style={{
               height: 34, padding: '0 14px', borderRadius: 8,
               border: '0.5px solid var(--dm-border-soft)', background: 'var(--dm-bg-card)',
@@ -434,8 +401,8 @@ export function TransactionDetailPage() {
               <path d="M9.5 2.5l2 2L4 12H2v-2L9.5 2.5Z" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             Edit
-          </button>
-          <button
+          </button>}
+          {hasReceipt && <><button
             className="td-action"
             onClick={handleEmailReceipt}
             style={{
@@ -470,27 +437,41 @@ export function TransactionDetailPage() {
               <path d="M5.5 6c.2 2 1.8 3.6 3.8 3.8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round"/>
             </svg>
             Share via WhatsApp
-          </button>
-          <button
+          </button></>}
+          {isClosed ? !isCorrection && (
+            <button
+              onClick={async () => { if (await ensurePin()) setCorrecting(true) }}
+              style={{ height: 34, padding: '0 14px', borderRadius: 8, border: 'none', background: '#4F6BED', color: '#fff', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, cursor: 'pointer' }}
+            >
+              Correct
+            </button>
+          ) : <button
             className="td-del"
-            disabled={deleting}
-            onClick={handleDelete}
+            onClick={async () => { if (await ensurePin()) setVoiding(true) }}
             style={{
               height: 34, padding: '0 14px', borderRadius: 8,
               border: '0.5px solid var(--dm-border-soft)', background: 'var(--dm-bg-card)',
               fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
               fontWeight: 600, fontSize: 13, color: 'var(--dm-text-secondary)',
-              cursor: deleting ? 'not-allowed' : 'pointer',
+              cursor: 'pointer',
               transition: 'all 0.12s',
             }}
           >
-            {deleting ? 'Deleting…' : 'Delete'}
-          </button>
-        </div>
+            Void
+          </button>}
+        </div>}
       </div>
 
+      {tx.is_voided && (
+        <div role="status" style={{ marginBottom: 20, padding: '14px 18px', borderRadius: 12, border: '0.5px solid #FCA5A5', background: 'rgba(220, 38, 38, 0.06)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-body)', lineHeight: 1.6 }}>
+          <strong style={{ color: '#DC2626' }}>Voided by {tx.voided_by_name ?? 'a removed account'}</strong>
+          <div>{[roleLabel(tx.voided_by_role), tx.voided_at && formatDateTime(tx.voided_at)].filter(Boolean).join(' · ')}</div>
+          <div>Reason: {tx.void_reason}</div>
+        </div>
+      )}
+
       {/* Two-column layout */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 340px', gap: 20, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : '1fr 340px', gap: 20, alignItems: 'start' }}>
 
         {/* ── Left ── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -506,7 +487,9 @@ export function TransactionDetailPage() {
               background: 'var(--dm-bg-surface)',
               borderBottom: '0.5px solid var(--dm-border-soft)',
               display: 'flex', alignItems: 'center', gap: 20,
+              position: 'relative', overflow: 'hidden',
             }}>
+              {tx.is_voided && <VoidStamp size={44} />}
               <div style={{ flex: 1 }}>
                 <div style={{
                   fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
@@ -547,12 +530,12 @@ export function TransactionDetailPage() {
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
                 <span style={{
-                  background: 'var(--badge-active-bg)', color: 'var(--badge-active-fg)',
+                  background: tx.is_voided ? '#FEE2E2' : 'var(--badge-active-bg)', color: tx.is_voided ? '#B91C1C' : 'var(--badge-active-fg)',
                   fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
                   fontWeight: 600, fontSize: 11.5,
                   padding: '4px 10px', borderRadius: 999,
                 }}>
-                  Confirmed
+                  {tx.is_voided ? 'Voided' : isCorrection ? 'Correction' : 'Confirmed'}
                 </span>
                 <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: 'var(--dm-text-muted)' }}>
                   {tx.reference_number ?? tx.id.slice(0, 8).toUpperCase()}
@@ -563,9 +546,50 @@ export function TransactionDetailPage() {
             {/* Detail rows */}
             <div style={{ padding: '4px 24px 8px' }}>
               <div style={rowStyle}>
-                <span style={rowLabel}>Date</span>
+                <span style={rowLabel}>Date received</span>
                 <span style={{ ...rowValue, fontFamily: "'IBM Plex Mono', monospace" }}>{formatDate(tx.transaction_date)}</span>
               </div>
+              <div style={rowStyle}>
+                <span style={rowLabel}>Giving is for</span>
+                <span style={{ ...rowValue, fontWeight: isForAnotherMonth(tx) ? 600 : rowValue.fontWeight }}>{formatMonth(tx.credit_month)}</span>
+              </div>
+              {tx.credit_note && (
+                <div style={rowStyle}>
+                  <span style={rowLabel}>Reason</span>
+                  <span style={rowValue}>{tx.credit_note}</span>
+                </div>
+              )}
+              {!tx.is_voided && (
+                <div style={rowStyle}>
+                  <span style={rowLabel}>{isClosed ? 'Locked' : 'Can be changed until'}</span>
+                  <span style={rowValue}>{isClosed && `${formatMonth(tx.transaction_date)} closed on `}{formatDay(monthClosesOn(tx.transaction_date))}</span>
+                </div>
+              )}
+              {corrections.map(c => (
+                <div key={c.id} style={rowStyle}>
+                  <span style={rowLabel}>Corrected {formatDay(new Date(c.created_at))}</span>
+                  <div style={{ textAlign: 'right' }}>
+                    <button type="button" onClick={() => navigate(`/donations/${c.id}`)} style={{ ...rowValue, background: 'none', border: 'none', padding: 0, color: '#4F6BED', fontWeight: 600, cursor: 'pointer' }}>
+                      {c.amount > 0 && '+'}{formatMoney(c.amount)}
+                    </button>
+                    {c.notes && <div style={{ ...rowLabel, marginTop: 1 }}>{c.notes}</div>}
+                  </div>
+                </div>
+              ))}
+              {corrections.length > 0 && (
+                <div style={rowStyle}>
+                  <span style={rowLabel}>Amount after corrections</span>
+                  <strong style={{ ...rowValue, fontWeight: 700, color: 'var(--dm-text-ink)' }}>{formatMoney(amountNow)}</strong>
+                </div>
+              )}
+              {isCorrection && (
+                <div style={rowStyle}>
+                  <span style={rowLabel}>Corrects</span>
+                  <button type="button" onClick={() => navigate(`/donations/${tx.corrects_id}`)} style={{ ...rowValue, background: 'none', border: 'none', padding: 0, color: '#4F6BED', fontWeight: 600, cursor: 'pointer' }}>
+                    View the original gift
+                  </button>
+                </div>
+              )}
               {tx.events && (
                 <div style={rowStyle}>
                   <span style={rowLabel}>Event</span>
@@ -620,6 +644,8 @@ export function TransactionDetailPage() {
             </div>
           </div>
 
+          <EntryHistory key={reload} entryId={tx.id} />
+
           {/* Giving history card */}
           {history.some(h => h.amount > 0) && (
             <div style={{
@@ -660,8 +686,8 @@ export function TransactionDetailPage() {
         {/* ── Right ── */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
 
-          {/* Receipt card */}
-          <div style={{
+          {/* Receipt card. Voided entries, corrections and gifts corrected to 0 have none. */}
+          {hasReceipt && <><div style={{
             background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border-soft)',
             borderRadius: 12, overflow: 'hidden',
           }}>
@@ -693,7 +719,7 @@ export function TransactionDetailPage() {
                 fontWeight: 700, fontSize: 26, color: 'var(--dm-text-ink)',
                 letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums',
               }}>
-                {formatMoney(tx.amount)}
+                {formatMoney(amountNow)}
               </div>
             </div>
 
@@ -730,6 +756,14 @@ export function TransactionDetailPage() {
                   {formatDate(tx.transaction_date)}
                 </span>
               </div>
+              {isForAnotherMonth(tx) && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-muted)' }}>Giving is for</span>
+                  <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-body)', fontWeight: 500 }}>
+                    {formatMonth(tx.credit_month)}
+                  </span>
+                </div>
+              )}
               <div style={{ borderTop: '1px dashed var(--dm-border-soft)', paddingTop: 10, marginTop: 2 }}>
                 <div style={{
                   fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
@@ -767,7 +801,7 @@ export function TransactionDetailPage() {
   <rect x="4" y="8" width="6" height="1" rx="0.5" fill="currentColor"/>
   <rect x="4" y="10" width="4" height="1" rx="0.5" fill="currentColor"/>
 </svg>  Download / Print PDF
-          </button>
+          </button></>}
 
           {/* Contributor card */}
           {tx.member && (
@@ -876,7 +910,7 @@ export function TransactionDetailPage() {
       </div>
 
       {/* Hidden receipt for print only */}
-      <div id="print-only-receipt" style={{ display: 'none' }}>
+      {hasReceipt && <div id="print-only-receipt" style={{ display: 'none' }}>
         <div style={{
           padding: '16px 20px 14px',
           borderBottom: '1.5px dashed #E5E7EB',
@@ -905,7 +939,7 @@ export function TransactionDetailPage() {
             fontWeight: 700, fontSize: 26, color: 'var(--dm-text-ink)',
             letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums',
           }}>
-            {formatMoney(tx.amount)}
+            {formatMoney(amountNow)}
           </div>
         </div>
 
@@ -942,6 +976,14 @@ export function TransactionDetailPage() {
               {formatDate(tx.transaction_date)}
             </span>
           </div>
+          {isForAnotherMonth(tx) && (
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+              <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-muted)' }}>Giving is for</span>
+              <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-body)', fontWeight: 500 }}>
+                {formatMonth(tx.credit_month)}
+              </span>
+            </div>
+          )}
           <div style={{ borderTop: '1px dashed #E5E7EB', paddingTop: 10, marginTop: 2 }}>
             <div style={{
               fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
@@ -951,17 +993,29 @@ export function TransactionDetailPage() {
             </div>
           </div>
         </div>
-      </div>
+      </div>}
 
-      {showDeleteModal && tx && (
-        <DeleteTransactionModal
+      {correcting && (
+        <CorrectEntryDialog
+          entryId={tx.id}
+          amount={amountNow}
+          entryDate={tx.transaction_date}
+          onCancel={() => setCorrecting(false)}
+          onDone={() => { setCorrecting(false); setReload(n => n + 1) }}
+        />
+      )}
+      {voiding && (
+        <VoidEntryDialog
+          entryId={tx.id}
           amount={tx.amount}
-          memberName={tx.member ? `${tx.member.first_name} ${tx.member.last_name}` : 'Anonymous'}
-          categoryName={tx.transaction_categories?.name ?? 'Uncategorised'}
-          dateStr={formatDate(tx.transaction_date)}
-          deleting={deleting}
-          onClose={() => setShowDeleteModal(false)}
-          onConfirm={confirmDelete}
+          details={[
+            { label: 'Member', value: tx.member ? `${firstName} ${lastName}` : 'Anonymous' },
+            { label: 'Category', value: catName || 'Uncategorised' },
+            { label: 'Date received', value: formatDate(tx.transaction_date) },
+            { label: 'Giving is for', value: formatMonth(tx.credit_month) },
+          ]}
+          onCancel={() => setVoiding(false)}
+          onDone={() => { setVoiding(false); setReload(n => n + 1) }}
         />
       )}
     </>

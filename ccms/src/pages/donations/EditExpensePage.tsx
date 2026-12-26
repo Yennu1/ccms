@@ -7,6 +7,8 @@ import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMoney } from '../../contexts/CurrencyContext'
+import { useFinancePin } from '../../contexts/FinancePinContext'
+import { closedMonthMessage, formatMonth, isMonthClosed } from '../../lib/givingMonth'
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -15,8 +17,11 @@ const expenseSchema = z.object({
   amount:         z.number().min(0.01, 'Amount must be greater than 0'),
   payment_method: z.enum(['cash', 'momo', 'bank_transfer', 'cheque']),
   branch_id:      z.string().optional(),
-  expense_date:   z.string().min(1, 'Please select a date'),
+  expense_date:   z.string().min(1, 'Please select a date').superRefine((date, ctx) => {
+    if (isMonthClosed(date)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: closedMonthMessage(date) })
+  }),
   notes:          z.string().optional(),
+  change_reason:  z.string().trim().min(1, 'Please give a reason').max(300),
 })
 
 type FormValues = z.infer<typeof expenseSchema>
@@ -54,6 +59,7 @@ function getCategoryStyle(categoryId: string) {
 
 export function EditExpensePage() {
   const { amountStep, currencySymbol, symbolInset } = useMoney()
+  const { runWithPin } = useFinancePin()
   const navigate = useNavigate()
   const { id }   = useParams<{ id: string }>()
   const { user } = useAuth()
@@ -71,10 +77,12 @@ export function EditExpensePage() {
     formState: { errors },
   } = useForm<FormValues>({
     resolver: zodResolver(expenseSchema),
+    defaultValues: { change_reason: '' },
   })
 
   const selectedCategoryId = watch('category_id')
   const selectedMethod     = watch('payment_method')
+  const expenseDate        = watch('expense_date')
   const selectedCategory   = categories.find(c => c.id === selectedCategoryId)
 
   useEffect(() => {
@@ -84,7 +92,7 @@ export function EditExpensePage() {
       const [expRes, catRes, branchRes] = await Promise.all([
         supabase
           .from('expenses')
-          .select('category_id, amount, payment_method, branch_id, expense_date, notes')
+          .select('category_id, amount, payment_method, branch_id, expense_date, notes, is_voided, corrects_id')
           .eq('id', id)
           .single(),
         supabase.from('transaction_categories')
@@ -104,6 +112,16 @@ export function EditExpensePage() {
         const e = expRes.data as {
           category_id: string | null; amount: number; payment_method: string;
           branch_id: string; expense_date: string; notes: string | null;
+          is_voided: boolean; corrects_id: string | null;
+        }
+        if (e.is_voided || e.corrects_id || isMonthClosed(e.expense_date)) {
+          toast.error(
+            e.is_voided ? "A voided expense can't be edited"
+              : e.corrects_id ? "A correction can't be edited. Correct the original expense again instead"
+                : `${formatMonth(e.expense_date)} is closed. Use Correct instead`,
+          )
+          navigate(`/donations/expenses/${id}`, { replace: true })
+          return
         }
         if (e.category_id) setValue('category_id', e.category_id)
         setValue('amount', e.amount)
@@ -116,7 +134,7 @@ export function EditExpensePage() {
       setDataLoading(false)
     }
     load()
-  }, [user?.org_id, id, setValue])
+  }, [user?.org_id, id, setValue, navigate])
 
   useEffect(() => {
     if (!categoryDropdownOpen) return
@@ -139,24 +157,26 @@ export function EditExpensePage() {
 
     setSubmitting(true)
     const branchId = isSuperAdmin ? data.branch_id : user.branch_id
-    const { error } = await supabase
-      .from('expenses')
-      .update({
+    const result = await runWithPin(() => supabase.rpc('update_expense', {
+      p_expense_id: id,
+      p_reason: data.change_reason,
+      p_changes: {
         category_id:    data.category_id,
         amount:         data.amount,
         payment_method: data.payment_method,
         branch_id:      branchId,
         expense_date:   data.expense_date,
         notes:          data.notes || null,
-      })
-      .eq('id', id)
+      },
+    }))
     setSubmitting(false)
-    if (!error) {
-      toast.success('Expense updated')
-      navigate('/donations/expenses')
-    } else {
-      toast.error(error.message)
+    if (result.cancelled) return
+    if (result.error) {
+      toast.error(result.error.message)
+      return
     }
+    toast.success('Expense updated')
+    navigate(`/donations/expenses/${id}`)
   }
 
   // ─── Styles ────────────────────────────────────────────────────────────────
@@ -214,7 +234,7 @@ export function EditExpensePage() {
       {/* Page Header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
         <button
-          onClick={() => navigate('/donations/expenses')}
+          onClick={() => navigate(`/donations/expenses/${id}`)}
           style={{
             width: 32, height: 32, borderRadius: 8,
             border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)',
@@ -398,7 +418,9 @@ export function EditExpensePage() {
                   {...register('expense_date')}
                   style={{ ...inputBase, fontFamily: "'IBM Plex Mono', monospace" }}
                 />
-                {errors.expense_date && <div style={errorStyle}>{errors.expense_date.message}</div>}
+                {(errors.expense_date || isMonthClosed(expenseDate)) && (
+                  <div role="alert" style={errorStyle}>{errors.expense_date?.message ?? closedMonthMessage(expenseDate)}</div>
+                )}
               </div>
             </div>
           </div>
@@ -418,11 +440,27 @@ export function EditExpensePage() {
             />
           </div>
 
+          {/* Reason */}
+          <div style={card}>
+            <label htmlFor="change_reason" style={fieldLabel}>Reason for this change</label>
+            <input
+              id="change_reason"
+              className="ex-input"
+              type="text"
+              maxLength={300}
+              autoComplete="off"
+              placeholder="e.g. Amount was typed wrongly"
+              {...register('change_reason')}
+              style={inputBase}
+            />
+            {errors.change_reason && <div role="alert" style={errorStyle}>{errors.change_reason.message}</div>}
+          </div>
+
           {/* Actions */}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
             <button
               type="button"
-              onClick={() => navigate('/donations/expenses')}
+              onClick={() => navigate(`/donations/expenses/${id}`)}
               style={{
                 height: 38, padding: '0 18px', borderRadius: 8,
                 border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)',

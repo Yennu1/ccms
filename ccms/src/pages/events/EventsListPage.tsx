@@ -20,7 +20,6 @@ interface Event {
   status: string | null
   starts_at: string
   ends_at: string | null
-  expected_attendance: number | null
   speaker: string | null
   location: string | null
   recurrence_rule: { frequency: string; end_date: string } | null
@@ -196,7 +195,7 @@ function DeleteConfirmModal({
           Delete Event
         </div>
         <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-secondary)', marginBottom: 20, lineHeight: 1.6 }}>
-          Are you sure you want to delete <strong style={{ color: 'var(--dm-text-ink)' }}>{eventName}</strong>? This will also remove all attendance records for this event. This action cannot be undone.
+          Are you sure you want to delete <strong style={{ color: 'var(--dm-text-ink)' }}>{eventName}</strong>? This action cannot be undone.
         </div>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button
@@ -246,7 +245,7 @@ function StatCard({ label, value, sub, accent }: { label: string; value: string 
 export function EventsListPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { isMobile, isTablet } = useSidebar()
+  const { isMobile } = useSidebar()
 
   const [events, setEvents] = useState<Event[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
@@ -266,8 +265,6 @@ export function EventsListPage() {
   const [statsLoading, setStatsLoading] = useState(true)
   const [countThisMonth, setCountThisMonth] = useState(0)
   const [countUpcoming, setCountUpcoming] = useState(0)
-  const [avgAttendanceRate, setAvgAttendanceRate] = useState<number | null>(null)
-  const [topEventType, setTopEventType] = useState<string | null>(null)
 
   const fetchEvents = useCallback(async () => {
     if (!user?.org_id) return
@@ -304,52 +301,9 @@ export function EventsListPage() {
     Promise.all([
       supabase.from('events').select('*', { count: 'exact', head: true }).eq('org_id', user.org_id).gte('starts_at', startOfMonth).lte('starts_at', endOfMonth),
       supabase.from('events').select('*', { count: 'exact', head: true }).eq('org_id', user.org_id).gte('starts_at', today).lte('starts_at', in14Days),
-      supabase.from('events').select('id, expected_attendance, event_type').eq('org_id', user.org_id).eq('status', 'completed').not('expected_attendance', 'is', null),
-    ]).then(async ([monthRes, upcomingRes, completedRes]) => {
+    ]).then(([monthRes, upcomingRes]) => {
       setCountThisMonth(monthRes.count ?? 0)
       setCountUpcoming(upcomingRes.count ?? 0)
-
-      if (completedRes.data && completedRes.data.length > 0) {
-        const completedIds = completedRes.data.map((e) => e.id)
-        const { data: attData } = await supabase
-          .from('attendance')
-          .select('event_id')
-          .in('event_id', completedIds)
-
-        if (attData) {
-          const countByEvent = attData.reduce((acc: Record<string, number>, r: { event_id: string }) => {
-            acc[r.event_id] = (acc[r.event_id] ?? 0) + 1
-            return acc
-          }, {})
-          let totalRate = 0
-          let rateCount = 0
-          for (const ev of completedRes.data as Event[]) {
-            if (ev.expected_attendance && ev.expected_attendance > 0) {
-              const present = countByEvent[ev.id] ?? 0
-              totalRate += present / ev.expected_attendance
-              rateCount++
-            }
-          }
-          setAvgAttendanceRate(rateCount > 0 ? Math.round((totalRate / rateCount) * 100) : null)
-        }
-
-        // Top event type by avg attendance
-        const typeGroups: Record<string, { total: number; count: number }> = {}
-        for (const ev of completedRes.data as Event[]) {
-          const t = ev.event_type ?? 'other'
-          if (!typeGroups[t]) typeGroups[t] = { total: 0, count: 0 }
-          const present = (attData ?? []).filter((r: { event_id: string }) => r.event_id === ev.id).length
-          typeGroups[t].total += present
-          typeGroups[t].count++
-        }
-        let bestType: string | null = null
-        let bestAvg = 0
-        for (const [type, { total, count }] of Object.entries(typeGroups)) {
-          const avg = total / count
-          if (avg > bestAvg) { bestAvg = avg; bestType = type }
-        }
-        setTopEventType(bestType)
-      }
       setStatsLoading(false)
     })
   }, [user?.org_id])
@@ -388,7 +342,6 @@ export function EventsListPage() {
   const handleDelete = async () => {
     if (!deleteTarget) return
     setDeleting(true)
-    await supabase.from('attendance').delete().eq('event_id', deleteTarget.id)
     const { error } = await supabase.from('events').delete().eq('id', deleteTarget.id)
     if (error) {
       toast.error('Failed to delete event')
@@ -523,16 +476,9 @@ export function EventsListPage() {
       </div>
 
       {/* Stat Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : isTablet ? '1fr 1fr' : 'repeat(4, 1fr)', gap: 14, marginBottom: 22 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 22 }}>
         <StatCard label="Events This Month" value={statsLoading ? '—' : countThisMonth} sub="calendar month" accent="#4F6BED" />
         <StatCard label="Upcoming (14 days)" value={statsLoading ? '—' : countUpcoming} sub="next 2 weeks" accent="#8B5CF6" />
-        <StatCard label="Avg Attendance Rate" value={statsLoading || avgAttendanceRate === null ? '—' : `${avgAttendanceRate}%`} sub="completed events" accent="#22C55E" />
-        <StatCard
-          label="Top Event Type"
-          value={statsLoading || !topEventType ? '—' : getEventTypeStyle(topEventType).label}
-          sub="by avg attendance"
-          accent="#C8964A"
-        />
       </div>
 
       {/* Tabs */}
