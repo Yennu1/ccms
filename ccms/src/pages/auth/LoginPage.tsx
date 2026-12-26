@@ -4,7 +4,6 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { CalendarDays, ClipboardCheck, HandCoins, Users, UsersRound } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { ROLE_HOME_ROUTE } from '../../lib/constants'
@@ -39,33 +38,6 @@ function EyeIcon({ open }: { open: boolean }) {
       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
       <circle cx="12" cy="12" r="3" />
     </svg>
-  )
-}
-
-// Features circling the Centry mark on phones, spread evenly around the orbit
-const ORBIT_FEATURES = [
-  { icon: Users, warm: false },
-  { icon: HandCoins, warm: true },
-  { icon: CalendarDays, warm: false },
-  { icon: UsersRound, warm: true },
-  { icon: ClipboardCheck, warm: false },
-]
-
-function FeatureOrbit() {
-  return (
-    <div className="orbit" aria-hidden="true">
-      <div className="orbit-ring orbit-ring--outer" />
-      <div className="orbit-ring" />
-      <div className="orbit-items">
-        {ORBIT_FEATURES.map(({ icon: Icon, warm }, i) => (
-          <span key={i} className={`orbit-chip${warm ? ' orbit-chip--warm' : ''}`}
-            style={{ '--angle': `${18 + (i * 360) / ORBIT_FEATURES.length}deg` } as React.CSSProperties}>
-            <Icon size={20} strokeWidth={2} />
-          </span>
-        ))}
-      </div>
-      <div className="orbit-core"><img src="/centry-logo-white.png" alt="" /></div>
-    </div>
   )
 }
 
@@ -173,10 +145,6 @@ export function LoginPage() {
           from { opacity: 0; transform: translateY(10px); }
           to { opacity: 1; transform: translateY(0); }
         }
-        @property --orbit-turn { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
-        @keyframes orbit-turn { to { --orbit-turn: 360deg; } }
-        @property --orbit-reach { syntax: '<number>'; inherits: true; initial-value: 1; }
-        @keyframes orbit-sprout { from { --orbit-reach: 0; opacity: 0; } }
         .ccms-reveal { opacity: 0; animation: ccms-fade-up 0.5s cubic-bezier(0.16,1,0.3,1) forwards; }
 
         .login-root {
@@ -342,88 +310,31 @@ export function LoginPage() {
         }
         .back-link:hover { text-decoration: underline; }
 
-        .orbit { display: none; }
-
-        /* Phones and tablets: a light page with Centry's features orbiting the mark above the form card */
+        /* Phones and tablets: a plain light page with just the logo and the form */
         @media (max-width: 900px) {
           .login-root {
             position: relative; inset: auto;
             flex-direction: column;
             min-height: 100vh; min-height: 100dvh;
-            background:
-              radial-gradient(100% 380px at 50% 0%, rgba(79,107,237,0.26) 0%, rgba(79,107,237,0) 100%),
-              radial-gradient(80% 420px at 0% 62%, rgba(79,107,237,0.12) 0%, rgba(79,107,237,0) 100%),
-              radial-gradient(90% 420px at 100% 40%, rgba(255,205,140,0.28) 0%, rgba(255,205,140,0) 100%),
-              #FDFCFA;
+            background: linear-gradient(180deg, #EEF2FF 0%, #FFFFFF 300px);
           }
           .login-hero {
-            flex: none; margin: 0; align-items: center; text-align: center;
-            border-radius: 0; padding: 20px 16px 26px; background: none;
+            flex: none; margin: 0; align-items: center;
+            border-radius: 0; padding: 48px 24px 28px; background: none;
           }
           .login-hero::before, .login-hero::after { content: none; }
-          .hero-logo-img { display: none; }
-          .hero-logo-name { font-size: 19px; font-weight: 700; color: #1B2352; letter-spacing: -0.02em; }
-          .hero-center { flex: none; margin-top: 10px; }
-          .hero-center h1 { color: #1B2352; font-size: 30px; }
-          .hero-phrase-faded {
-            width: fit-content; margin: 4px auto 0; padding: 0 12px; border-radius: 12px;
-            font-style: normal; color: #4F6BED;
-            background: linear-gradient(90deg, rgba(79,107,237,0.18) 0%, rgba(255,196,120,0.38) 100%);
+          .hero-logo-img {
+            box-sizing: border-box; width: 44px; height: 44px; padding: 5px; border-radius: 50%;
+            background: linear-gradient(180deg, #6480F6 0%, #4F6BED 48%, #4360E4 100%);
           }
-          .hero-center p { display: none; }
-
-          .orbit {
-            --rx: min(37vw, 190px); --ry: 68px;
-            display: block; position: relative; flex: none;
-            width: 100%; height: 186px;
-          }
-          .orbit-ring {
-            position: absolute; left: 50%; top: 50%;
-            width: calc(var(--rx) * 2); height: calc(var(--ry) * 2);
-            transform: translate(-50%, -50%);
-            border: 1.5px solid rgba(79,107,237,0.26); border-radius: 50%;
-          }
-          .orbit-ring--outer {
-            width: calc(var(--rx) * 2.6); height: calc(var(--ry) * 2.6);
-            border-color: rgba(79,107,237,0.12);
-          }
-          .orbit-core {
-            position: absolute; left: 50%; top: 50%;
-            width: 74px; height: 74px; margin: -37px 0 0 -37px; border-radius: 50%;
-            display: flex; align-items: center; justify-content: center;
-            background:
-              radial-gradient(70% 50% at 50% 8%, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0) 100%),
-              linear-gradient(165deg, #7B93F5 0%, #4F6BED 45%, #2F49C4 100%);
-            box-shadow:
-              inset 0 1px 0 rgba(255,255,255,0.6), 0 0 0 7px rgba(255,255,255,0.55),
-              0 16px 32px -8px rgba(47,73,196,0.6);
-          }
-          .orbit-core img { width: 54px; height: 54px; object-fit: contain; }
-          /* The features sprout out of the mark, then keep circling it */
-          .orbit-items {
-            position: absolute; left: 50%; top: 50%;
-          }
-          .orbit-chip {
-            position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px;
-            display: flex; align-items: center; justify-content: center;
-            border-radius: 14px; background: #fff; color: #4F6BED;
-            box-shadow: 0 1px 2px rgba(27,35,82,0.08), 0 10px 22px -6px rgba(27,35,82,0.24);
-            transform: translate(
-              calc(cos(var(--angle) + var(--orbit-turn, 0deg)) * var(--rx) * var(--orbit-reach, 1)),
-              calc(sin(var(--angle) + var(--orbit-turn, 0deg)) * var(--ry) * var(--orbit-reach, 1)));
-            animation: orbit-sprout 1s cubic-bezier(0.16,1,0.3,1) 0.2s backwards, orbit-turn 48s linear infinite;
-          }
-          .orbit-chip--warm { color: #A87632; }
+          .hero-logo-name { font-size: 22px; font-weight: 700; color: #1B2352; letter-spacing: -0.02em; }
+          .hero-center { display: none; }
 
           .login-form-side {
-            flex: none; overflow: visible; position: relative; z-index: 1;
+            flex: none; overflow: visible;
             padding: 0 24px 40px;
           }
-          .login-form-wrap {
-            box-sizing: border-box; max-width: 460px; margin: 0 auto;
-            padding: 32px 28px 28px; border-radius: 28px; background: #fff;
-            box-shadow: 0 1px 2px rgba(27,35,82,0.06), 0 20px 48px -12px rgba(27,35,82,0.22);
-          }
+          .login-form-wrap { margin: 0 auto; }
           .form-heading { color: #1B2352; }
           .form-sub { color: #667085; margin-bottom: 26px; }
           .field-label { color: #1B2352; }
@@ -454,20 +365,10 @@ export function LoginPage() {
           .back-link { padding: 12px 0; margin-top: 8px; }
         }
         @media (max-width: 480px) {
-          .login-hero { padding: 18px 12px 22px; }
-          .hero-center h1 { font-size: clamp(18px, 6vw, 26px); }
-          .hero-phrase-faded { padding: 0 10px; }
-          .login-form-side { padding: 0 14px 28px; }
-          .login-form-wrap { padding: 28px 20px 24px; border-radius: 26px; }
+          .login-hero { padding: 36px 20px 24px; }
+          .login-form-side { padding: 0 20px 32px; }
           .form-heading { font-size: 25px; }
           .form-sub { font-size: 14px; margin-bottom: 22px; }
-        }
-        /* A phone on its side has no height to spare for the orbit */
-        @media (min-width: 560px) and (max-width: 900px) and (max-height: 480px) {
-          .orbit { display: none; }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .orbit-chip { animation: none; }
         }
       `}</style>
 
@@ -477,8 +378,6 @@ export function LoginPage() {
             <img src="/centry-logo-white.png" alt="Centry" className="hero-logo-img" />
             <span className="hero-logo-name">Centry</span>
           </div>
-
-          <FeatureOrbit />
 
           <div className="hero-center">
             <h1 className="ccms-reveal" style={{ animationDelay: '100ms' }}>
