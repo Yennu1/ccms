@@ -1,12 +1,13 @@
 ﻿import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import {
-  LineChart, Line, BarChart, Bar, ComposedChart,
+  Line, BarChart, Bar, ComposedChart,
   PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend,
 } from 'recharts'
 import { supabase } from '../../lib/supabase'
+import { fetchAll } from '../../lib/fetchAll'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSidebar } from '../../contexts/SidebarContext'
 import { ExportModal } from '../../components/ExportModal'
@@ -17,21 +18,23 @@ import type {
   ReportLineItem,
 } from '../../lib/exportIncomeExpenditurePdf'
 import { useMoney } from '../../contexts/CurrencyContext'
+import { PersonalOfferings } from './PersonalOfferings'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-type ReportTab = 'giving' | 'expense' | 'attendance' | 'members' | 'groups'
+type ReportTab = 'giving' | 'offerings' | 'expense' | 'members' | 'groups'
 type ReportGroup = 'income' | 'expense' | 'others'
 type GivingPeriod = '3M' | '6M' | '12M'
 
 // which top-level group each sub-tab lives under
 const TAB_GROUP: Record<ReportTab, ReportGroup> = {
-  giving: 'income', expense: 'expense',
-  attendance: 'others', members: 'others', groups: 'others',
+  giving: 'income', offerings: 'income', expense: 'expense',
+  members: 'others', groups: 'others',
 }
 const GROUP_TABS: Record<ReportGroup, ReportTab[]> = {
-  income: ['giving'], expense: ['expense'], others: ['attendance', 'members', 'groups'],
+  income: ['giving', 'offerings'], expense: ['expense'], others: ['members', 'groups'],
 }
+const TAB_LABEL: Partial<Record<ReportTab, string>> = { offerings: 'Personal offerings' }
 const GROUP_LABEL: Record<ReportGroup, string> = { income: 'Income', expense: 'Expense', others: 'Others' }
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
@@ -53,13 +56,13 @@ function expenseRamp(i: number, n: number): string {
   const u = (t - split) / (1 - split) // dark grey #3F3F46 -> light grey #E5E7EB
   return hex(lerp(63, 229, u), lerp(63, 231, u), lerp(70, 235, u))
 }
-type AttWeeks = 4 | 8 | 12 | 24
 
 interface Branch { id: string; name: string }
 
 interface ExpenseRow {
   amount: number
   expense_date: string
+  corrects_id?: string | null
   transaction_categories: { name: string } | null
 }
 interface TopGiver {
@@ -68,17 +71,6 @@ interface TopGiver {
   total_given: number; gift_count: number; last_gift_date: string
 }
 interface GivingByBranch { branch_id: string; branch_name: string; total: number }
-
-interface WeeklyAtt {
-  week_start: string; present_count: number; expected_count: number; rate: number
-}
-interface AttByEventType {
-  event_type: string; avg_rate: number; event_count: number; total_present: number
-}
-interface AtRisk {
-  id: string; first_name: string; last_name: string; member_number: string
-  branch_name: string; group_name: string; last_seen: string; days_since: number
-}
 
 interface MemberGrowth { month: string; new_members: number; cumulative: number }
 interface GenderBreakdown { gender: string; cnt: number }
@@ -128,9 +120,6 @@ function monthYearLabel(m: string) {
   if (!m) return ''
   return `${monthFullLabel(m)} ${m.split('-')[0]}`
 }
-function fEventType(t: string) {
-  return t.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
-}
 function avatarPalette(s: string) {
   let h = 0; for (let i = 0; i < s.length; i++) h = s.charCodeAt(i) + ((h << 5) - h)
   return AP[Math.abs(h) % AP.length]
@@ -147,11 +136,6 @@ function todayStr(): string {
 function fDate(s: string | null | undefined): string {
   if (!s) return '—'
   return new Date(s).toLocaleDateString('en-GH', { day: 'numeric', month: 'short', year: 'numeric' })
-}
-function fShortDate(s: string | null | undefined): string {
-  if (!s) return '—'
-  const d = new Date(s)
-  return d.toLocaleDateString('en', { day: 'numeric', month: 'short' })
 }
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -250,16 +234,6 @@ function ExpenseTooltip({ active, payload, label }: { active?: boolean; payload?
   )
 }
 
-function AttTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ value: number }>; label?: string }) {
-  if (!active || !payload?.length) return null
-  return (
-    <div style={{ background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border-soft)', borderRadius: 8, padding: '10px 14px', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }}>
-      <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11, color: 'var(--dm-text-secondary)', marginBottom: 3 }}>Wk of {fShortDate(label)}</div>
-      <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: 'var(--dm-text-ink)', fontWeight: 600 }}>{Number(payload[0]?.value ?? 0).toFixed(1)}%</div>
-    </div>
-  )
-}
-
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function ReportsPage() {
@@ -272,8 +246,8 @@ export function ReportsPage() {
   // finance_officer only sees Giving; guard also covers URL manipulation (?tab=members)
   const role = user?.role
   const visibleReportTabs: ReportTab[] = role === 'finance_officer'
-    ? ['giving', 'expense']
-    : ['giving', 'expense', 'attendance', 'members', 'groups']
+    ? ['giving', 'offerings', 'expense']
+    : ['giving', 'offerings', 'expense', 'members', 'groups']
 
   const rawTab = (searchParams.get('tab') ?? 'giving') as ReportTab
   const activeTab = visibleReportTabs.includes(rawTab) ? rawTab : 'giving'
@@ -309,7 +283,8 @@ export function ReportsPage() {
   const [expRows, setExpRows] = useState<ExpenseRow[]>([])
   const [loadingExpense, setLoadingExpense] = useState(false)
   const [exportExpense, setExportExpense] = useState<'trend' | 'cats' | null>(null)
-  const expYearOptions = Array.from({ length: 6 }, (_, i) => nowDate.getFullYear() + i) // this year + next 5
+  const expYearOptions = Array.from({ length: 6 }, (_, i) => nowDate.getFullYear() - i) // this year + previous 5
+  const incYearOptions = [nowDate.getFullYear() + 1, ...expYearOptions] // giving can already be in for next year
   const sortedExpMonths = [...expMonths].sort((a, b) => a - b)
 
   // Income (giving) chart filter — mirrors the expense chart's month/year picker
@@ -336,14 +311,6 @@ export function ReportsPage() {
   }
   const [loadingGiving, setLoadingGiving] = useState(false)
   const [exportGiving, setExportGiving] = useState<'trend' | 'givers' | null>(null)
-
-  // Attendance tab
-  const [attWeeks, setAttWeeks] = useState<AttWeeks>(12)
-  const [weeklyAtt, setWeeklyAtt] = useState<WeeklyAtt[]>([])
-  const [attByType, setAttByType] = useState<AttByEventType[]>([])
-  const [atRisk, setAtRisk] = useState<AtRisk[]>([])
-  const [loadingAtt, setLoadingAtt] = useState(false)
-  const [exportAtRisk, setExportAtRisk] = useState(false)
 
   // Members tab
   const [memberGrowth, setMemberGrowth] = useState<MemberGrowth[]>([])
@@ -400,16 +367,20 @@ export function ReportsPage() {
     if (sortedIncMonths.length === 0) { setIncRows([]); return }
     const start = `${incYear}-01-01`
     const end = `${incYear}-12-31`
-    let q = supabase.from('transactions')
-      .select('amount, transaction_date, transaction_categories(name, type)')
-      .eq('org_id', user.org_id)
-      .gte('transaction_date', start)
-      .lte('transaction_date', end)
-    if (branchId) q = q.eq('branch_id', branchId)
-    const { data } = await q
-    const rows = ((data ?? []) as unknown as Array<{ amount: number; transaction_date: string; transaction_categories: { name: string; type: string } | null }>)
+    // Giving goes by the month it is for, not the date it was received.
+    const { data } = await fetchAll((from, to) => {
+      let q = supabase.from('transactions')
+        .select('amount, credit_month, transaction_categories(name, type)')
+        .eq('org_id', user.org_id)
+        .eq('is_voided', false)
+        .gte('credit_month', start)
+        .lte('credit_month', end)
+      if (branchId) q = q.eq('branch_id', branchId)
+      return q.order('id').range(from, to)
+    })
+    const rows = ((data ?? []) as unknown as Array<{ amount: number; credit_month: string; transaction_categories: { name: string; type: string } | null }>)
       .filter(r => r.transaction_categories?.type === 'income')
-      .map(r => ({ amount: r.amount, expense_date: r.transaction_date, transaction_categories: r.transaction_categories ? { name: r.transaction_categories.name } : null }))
+      .map(r => ({ amount: r.amount, expense_date: r.credit_month, transaction_categories: r.transaction_categories ? { name: r.transaction_categories.name } : null }))
     setIncRows(rows as unknown as ExpenseRow[])
   }, [user?.org_id, branchId, activeTab, incYear, sortedIncMonths.join(',')])
   useEffect(() => { fetchIncome() }, [fetchIncome])
@@ -420,14 +391,24 @@ export function ReportsPage() {
     if (sortedIeMonths.length === 0) { setIeRows({ income: [], expense: [] }); return }
     const start = `${ieYear}-01-01`
     const end = `${ieYear}-12-31`
-    let incQ = supabase.from('transactions')
-      .select('amount, transaction_date, transaction_categories(name, type)')
-      .eq('org_id', user.org_id).gte('transaction_date', start).lte('transaction_date', end)
-    let expQ = supabase.from('expenses')
-      .select('amount, expense_date, transaction_categories(name)')
-      .eq('org_id', user.org_id).gte('expense_date', start).lte('expense_date', end)
-    if (branchId) { incQ = incQ.eq('branch_id', branchId); expQ = expQ.eq('branch_id', branchId) }
-    const [inc, exp] = await Promise.all([incQ, expQ])
+    // The account must match the bank, so income here goes by the date it was received.
+    const [inc, exp] = await Promise.all([
+      fetchAll((from, to) => {
+        let q = supabase.from('transactions')
+          .select('amount, transaction_date, transaction_categories(name, type)')
+          .eq('org_id', user.org_id).eq('is_voided', false)
+          .gte('transaction_date', start).lte('transaction_date', end)
+        if (branchId) q = q.eq('branch_id', branchId)
+        return q.order('id').range(from, to)
+      }),
+      fetchAll((from, to) => {
+        let q = supabase.from('expenses')
+          .select('amount, expense_date, transaction_categories(name)')
+          .eq('org_id', user.org_id).eq('is_voided', false).gte('expense_date', start).lte('expense_date', end)
+        if (branchId) q = q.eq('branch_id', branchId)
+        return q.order('id').range(from, to)
+      }),
+    ])
     const incRows2 = ((inc.data ?? []) as unknown as Array<{ amount: number; transaction_date: string; transaction_categories: { name: string; type: string } | null }>)
       .filter(r => r.transaction_categories?.type === 'income')
       .map(r => ({ amount: r.amount, expense_date: r.transaction_date, transaction_categories: r.transaction_categories ? { name: r.transaction_categories.name } : null }))
@@ -445,13 +426,16 @@ export function ReportsPage() {
     try {
       const start = `${expYear}-01-01`
       const end = `${expYear}-12-31`
-      let q = supabase.from('expenses')
-        .select('amount, expense_date, transaction_categories(name)')
-        .eq('org_id', user.org_id)
-        .gte('expense_date', start)
-        .lte('expense_date', end)
-      if (branchId) q = q.eq('branch_id', branchId)
-      const { data } = await q
+      const { data } = await fetchAll((from, to) => {
+        let q = supabase.from('expenses')
+          .select('amount, expense_date, corrects_id, transaction_categories(name)')
+          .eq('org_id', user.org_id)
+          .eq('is_voided', false)
+          .gte('expense_date', start)
+          .lte('expense_date', end)
+        if (branchId) q = q.eq('branch_id', branchId)
+        return q.order('id').range(from, to)
+      })
       setExpRows((data ?? []) as unknown as ExpenseRow[])
     } finally {
       setLoadingExpense(false)
@@ -459,33 +443,6 @@ export function ReportsPage() {
   }, [user?.org_id, branchId, activeTab, expYear, sortedExpMonths.join(',')])
 
   useEffect(() => { fetchExpense() }, [fetchExpense])
-
-  // ── Attendance data ──────────────────────────────────────────────────────────
-
-  const fetchAttendance = useCallback(async () => {
-    if (!user?.org_id || activeTab !== 'attendance') return
-    const orgId = user.org_id
-    const bId = branchId
-    const weeksAgo = attWeeks
-    const start = new Date(Date.now() - weeksAgo * 7 * 86400000).toISOString().split('T')[0]
-    const end = todayStr()
-    setLoadingAtt(true)
-    try {
-      const [weekly, byType, risk] = await Promise.all([
-        supabase.rpc('get_weekly_attendance', { p_org_id: orgId, p_branch_id: bId, p_weeks: weeksAgo }),
-        supabase.rpc('get_attendance_by_event_type', { p_org_id: orgId, p_branch_id: bId, p_start: start, p_end: end }),
-        supabase.rpc('get_members_at_risk', { p_org_id: orgId, p_branch_id: bId, p_days: 42, p_limit: 30 }),
-      ])
-      setWeeklyAtt((weekly.data ?? []) as WeeklyAtt[])
-      setAttByType((byType.data ?? []) as AttByEventType[])
-      const riskData = (risk.data ?? []) as AtRisk[]
-      setAtRisk(Array.from(new Map(riskData.map(m => [m.id, m])).values()))
-    } finally {
-      setLoadingAtt(false)
-    }
-  }, [user?.org_id, selectedBranch, activeTab, attWeeks])
-
-  useEffect(() => { fetchAttendance() }, [fetchAttendance])
 
   // ── Members data ─────────────────────────────────────────────────────────────
 
@@ -670,12 +627,6 @@ export function ReportsPage() {
     else generateIncomeExpenditurePdf(data, `income-expenditure-${ieYear}`)
   }
 
-  const avgAtt = weeklyAtt.length > 0
-    ? (weeklyAtt.reduce((s, w) => s + Number(w.rate), 0) / weeklyAtt.length)
-    : 0
-  const bestWeek = weeklyAtt.length > 0 ? Math.max(...weeklyAtt.map(w => Number(w.rate))) : 0
-  const totalHeadcount = weeklyAtt.reduce((s, w) => s + Number(w.present_count), 0)
-
   const totalMembersCount = memberGrowth.length > 0 ? Number(memberGrowth[memberGrowth.length - 1].cumulative) : 0
   const newThisMonth = memberGrowth.length > 0 ? Number(memberGrowth[memberGrowth.length - 1].new_members) : 0
 
@@ -745,7 +696,7 @@ export function ReportsPage() {
       .sort((a, b) => b[1] - a[1])
       .map(([category, total]) => ({
         category, total,
-        cnt: expRows.filter(e => (e.transaction_categories?.name ?? 'Uncategorised') === category
+        cnt: expRows.filter(e => !e.corrects_id && (e.transaction_categories?.name ?? 'Uncategorised') === category
           && perMonth.has(String(e.expense_date).slice(0, 7))).length,
       }))
     const totalSpent = [...catTotals.values()].reduce((s, v) => s + v, 0)
@@ -767,7 +718,7 @@ export function ReportsPage() {
     height: 30, padding: '0 12px', borderRadius: 6,
     border: `0.5px solid ${active ? '#4F6BED' : 'var(--dm-border-soft)'}`,
     background: active ? 'var(--avatar-1-bg)' : 'var(--dm-bg-card)',
-    color: active ? '#4F6BED' : 'var(--dm-text-secondary)',
+    color: active ? 'var(--avatar-1-fg)' : 'var(--dm-text-secondary)',
     fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
     fontWeight: 500, fontSize: 12.5, cursor: 'pointer',
   })
@@ -798,7 +749,7 @@ export function ReportsPage() {
             Reports
           </div>
           <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-muted)', marginTop: 3 }}>
-            Giving, attendance, member growth, and group analytics
+            Giving, expenses, member growth, and group analytics
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -847,7 +798,7 @@ export function ReportsPage() {
                     <button
                       onClick={() => { if (!ieDisabled) setIeExportMenuOpen(o => !o) }}
                       disabled={ieDisabled}
-                      title="Download the Income & Expenditure account for the selected months"
+                      title="Download the Income & Expenditure account for the selected months, by date received"
                       style={{ ...selectSt, display: 'inline-flex', alignItems: 'center', gap: 5, cursor: ieDisabled ? 'not-allowed' : 'pointer', opacity: ieDisabled ? 0.5 : 1 }}
                     >
                       <DownloadIcon /> I&amp;E Account
@@ -920,13 +871,23 @@ export function ReportsPage() {
                 fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500,
                 fontSize: 13, cursor: 'pointer',
                 color: activeTab === t ? '#fff' : 'var(--dm-text-body)',
-                transition: 'all 0.1s', textTransform: 'capitalize',
+                transition: 'all 0.1s', textTransform: TAB_LABEL[t] ? 'none' : 'capitalize',
               }}
             >
-              {t}
+              {TAB_LABEL[t] ?? t}
             </button>
           ))}
         </div>
+      )}
+
+      {activeTab === 'offerings' && user?.org_id && (
+        <PersonalOfferings
+          orgId={user.org_id}
+          churchName={orgName}
+          branchId={branchId}
+          branchName={branches.find(b => b.id === selectedBranch)?.name ?? null}
+          isMobile={isMobile}
+        />
       )}
 
       {/* ── GIVING TAB ─────────────────────────────────────────────────────── */}
@@ -944,6 +905,9 @@ export function ReportsPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 8, flexWrap: 'wrap' }}>
               <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 14, color: 'var(--dm-text-ink)' }}>
                 Monthly Giving by Category
+                <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 400, fontSize: 11.5, color: 'var(--dm-text-muted)', marginTop: 2 }}>
+                  By the month each gift is for
+                </div>
               </div>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                 <div style={{ position: 'relative' }}>
@@ -978,7 +942,7 @@ export function ReportsPage() {
                   )}
                 </div>
                 <select value={incYear} onChange={e => setIncYear(Number(e.target.value))} style={{ ...periodBtn(false), cursor: 'pointer', paddingRight: 8 }}>
-                  {expYearOptions.map(y => <option key={y} value={y}>{y}</option>)}
+                  {incYearOptions.map(y => <option key={y} value={y}>{y}</option>)}
                 </select>
                 <button onClick={() => setExportGiving('trend')} disabled={incomeChart.categories.length === 0} style={{ ...periodBtn(false), marginLeft: 4, display: 'inline-flex', alignItems: 'center', gap: 5, opacity: incomeChart.categories.length === 0 ? 0.5 : 1 }}>
                   <DownloadIcon /> Export
@@ -986,11 +950,11 @@ export function ReportsPage() {
               </div>
             </div>
             <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-muted)', marginBottom: 16 }}>
-              Pick the months and year to view. Applies to the chart and the CSV / Excel / PDF export.
+              Pick the months and year to view. Applies to the chart and the Excel / PDF export.
             </div>
             {loadingGiving ? <Skeleton h={220} /> : sortedIncMonths.length === 0 ? <EmptyState message="Select at least one month to view" /> : incomeChart.categories.length === 0 ? <EmptyState message="No giving recorded for this range" /> : (
               <ResponsiveContainer width="100%" height={260}>
-                <BarChart data={incomeChart.data} margin={{ top: 0, right: 8, bottom: 4, left: 8 }}>
+                <BarChart data={incomeChart.data} stackOffset="sign" margin={{ top: 0, right: 8, bottom: 4, left: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--dm-chart-grid)" vertical={false} />
                   <XAxis dataKey="month" tickFormatter={monthLabel} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} />
                   <YAxis tickFormatter={v => formatMoneyAxis(v)} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={64} />
@@ -1186,7 +1150,7 @@ export function ReportsPage() {
             </div>
             {loadingExpense ? <Skeleton h={220} /> : sortedExpMonths.length === 0 ? <EmptyState message="Select at least one month to view" /> : expenseChart.categories.length === 0 ? <EmptyState message="No expenses recorded for this range" /> : (
               <ResponsiveContainer width="100%" height={260}>
-                <BarChart data={expenseChart.data} margin={{ top: 0, right: 8, bottom: 4, left: 8 }}>
+                <BarChart data={expenseChart.data} stackOffset="sign" margin={{ top: 0, right: 8, bottom: 4, left: 8 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--dm-chart-grid)" vertical={false} />
                   <XAxis dataKey="month" tickFormatter={monthLabel} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} />
                   <YAxis tickFormatter={v => formatMoneyAxis(v)} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={64} />
@@ -1250,111 +1214,6 @@ export function ReportsPage() {
         </div>
       )}
 
-      {/* ── ATTENDANCE TAB ─────────────────────────────────────────────────── */}
-      {activeTab === 'attendance' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-          {/* Stat cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : isTablet ? '1fr 1fr' : 'repeat(3, 1fr)', gap: 12 }}>
-            <StatCard label="Avg Attendance Rate" value={weeklyAtt.length > 0 ? `${avgAtt.toFixed(1)}%` : '—'} sub={`Last ${attWeeks} weeks`} accent="#4F6BED" />
-            <StatCard label="Total Headcount" value={totalHeadcount.toLocaleString()} sub="Sum of all weekly present" accent="#7B93F5" />
-            <StatCard label="Best Week" value={weeklyAtt.length > 0 ? `${bestWeek.toFixed(1)}%` : '—'} sub="Peak attendance rate" accent="#22C55E" />
-          </div>
-
-          {/* Weekly trend */}
-          <div style={card}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 14, color: 'var(--dm-text-ink)' }}>
-                Weekly Attendance Rate
-              </div>
-              <div style={{ display: 'flex', gap: 6 }}>
-                {([4, 8, 12, 24] as AttWeeks[]).map(w => (
-                  <button key={w} style={periodBtn(attWeeks === w)} onClick={() => setAttWeeks(w)}>{w}W</button>
-                ))}
-              </div>
-            </div>
-            {loadingAtt ? <Skeleton h={220} /> : weeklyAtt.length === 0 ? <EmptyState message="No attendance data for this period" /> : (
-              <LineChart width={700} height={220} data={weeklyAtt} margin={{ top: 4, right: 8, bottom: 4, left: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--dm-chart-grid)" vertical={false} />
-                <XAxis dataKey="week_start" tickFormatter={fShortDate} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} />
-                <YAxis domain={[0, 100]} tickFormatter={v => `${v}%`} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={40} />
-                <Tooltip content={<AttTooltip />} />
-                <Line type="monotone" dataKey="rate" stroke="#4F6BED" strokeWidth={2} dot={false} activeDot={{ r: 4, fill: '#4F6BED' }} isAnimationActive={false} />
-              </LineChart>
-            )}
-          </div>
-
-          {/* By event type */}
-          <div style={card}>
-            <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 14, color: 'var(--dm-text-ink)', marginBottom: 16 }}>
-              Attendance by Event Type
-            </div>
-            {loadingAtt ? <Skeleton h={180} /> : attByType.length === 0 ? <EmptyState message="No event type data" /> : (
-              <BarChart width={700} height={180} data={attByType} margin={{ top: 0, right: 8, bottom: 4, left: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--dm-chart-grid)" vertical={false} />
-                <XAxis dataKey="event_type" tickFormatter={fEventType} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={v => `${v}%`} domain={[0, 100]} tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={40} />
-                <Tooltip formatter={(v: number) => `${v.toFixed(1)}%`} labelFormatter={fEventType} />
-                <Bar dataKey="avg_rate" fill="#7B93F5" radius={[4, 4, 0, 0]} name="Avg Rate (%)" minPointSize={0} isAnimationActive={false} />
-              </BarChart>
-            )}
-          </div>
-
-          {/* Members at risk */}
-          <div style={card}>
-            <SectionHeader title={`Members at Risk (${atRisk.length})`} onExport={atRisk.length > 0 ? () => setExportAtRisk(true) : undefined} />
-            {loadingAtt ? <Skeleton h={200} /> : atRisk.length === 0 ? (
-              <EmptyState message="No members flagged — great engagement!" />
-            ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr>
-                      <th style={th}>Member</th>
-                      <th style={th}>Branch</th>
-                      <th style={th}>Group</th>
-                      <th style={{ ...th, textAlign: 'right' }}>Last Seen</th>
-                      <th style={{ ...th, textAlign: 'right' }}>Days Absent</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {atRisk.map((m, i) => (
-                      <tr key={`${m.id}-${i}`} style={{ background: i % 2 === 0 ? 'var(--dm-bg-card)' : 'var(--dm-bg-surface)' }}
-                        onMouseEnter={e => (e.currentTarget.style.background = 'var(--badge-pending-bg)')}
-                        onMouseLeave={e => (e.currentTarget.style.background = i % 2 === 0 ? 'var(--dm-bg-card)' : 'var(--dm-bg-surface)')}
-                      >
-                        <td style={td}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <Avatar firstName={m.first_name} lastName={m.last_name} size={28} />
-                            <div>
-                              <div style={{ cursor: 'pointer', fontWeight: 500, color: 'var(--dm-text-ink)' }}
-                                onClick={() => navigate(`/members/${m.id}`)}
-                                onMouseEnter={e => (e.currentTarget.style.color = '#4F6BED')}
-                                onMouseLeave={e => (e.currentTarget.style.color = 'var(--dm-text-ink)')}
-                              >
-                                {m.first_name} {m.last_name}
-                              </div>
-                              <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: 'var(--dm-text-muted)' }}>{m.member_number}</div>
-                            </div>
-                          </div>
-                        </td>
-                        <td style={{ ...td, color: 'var(--dm-text-secondary)' }}>{m.branch_name || '—'}</td>
-                        <td style={{ ...td, color: 'var(--dm-text-secondary)' }}>{m.group_name || '—'}</td>
-                        <td style={{ ...td, textAlign: 'right', fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: 'var(--dm-text-secondary)' }}>{fDate(m.last_seen)}</td>
-                        <td style={{ ...td, textAlign: 'right' }}>
-                          <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, fontWeight: 600, color: m.days_since > 60 ? '#EF4444' : '#F59E0B', background: m.days_since > 60 ? 'rgba(239,68,68,0.1)' : 'rgba(245,158,11,0.1)', padding: '2px 8px', borderRadius: 6 }}>
-                            {m.days_since}d
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* ── MEMBERS TAB ────────────────────────────────────────────────────── */}
       {activeTab === 'members' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
@@ -1377,7 +1236,7 @@ export function ReportsPage() {
                 <YAxis yAxisId="left" tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={36} />
                 <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={48} />
                 <Tooltip />
-                <Bar yAxisId="left" dataKey="new_members" fill="var(--avatar-1-bg)" radius={[3, 3, 0, 0]} name="New Members" minPointSize={0} isAnimationActive={false} />
+                <Bar yAxisId="left" dataKey="new_members" fill="#A5B4FC" radius={[3, 3, 0, 0]} name="New Members" minPointSize={0} isAnimationActive={false} />
                 <Line yAxisId="right" type="monotone" dataKey="cumulative" stroke="#4F6BED" strokeWidth={2} dot={false} activeDot={{ r: 4 }} name="Cumulative" isAnimationActive={false} />
               </ComposedChart>
             )}
@@ -1613,9 +1472,9 @@ export function ReportsPage() {
           title="Monthly Giving by Category"
           columns={['Month', ...incomeChart.categories, 'Total']}
           rows={incomeChart.data.map(r => {
-            const cells = incomeChart.categories.map(c => formatMoney(Number(r[c] ?? 0)))
+            const cells = incomeChart.categories.map(c => ({ money: Number(r[c] ?? 0) }))
             const total = incomeChart.categories.reduce((sm, c) => sm + Number(r[c] ?? 0), 0)
-            return [monthLabel(String(r.month)), ...cells, formatMoney(total)]
+            return [monthLabel(String(r.month)), ...cells, { money: total }]
           })}
           filename={`giving-by-category-${incYear}`}
           onClose={() => setExportGiving(null)}
@@ -1627,7 +1486,7 @@ export function ReportsPage() {
           columns={['Member', 'Member #', 'Branch', 'Total Given', 'Gifts', 'Last Gift']}
           rows={topGivers.map(g => [
             `${g.first_name} ${g.last_name}`, g.member_number,
-            g.branch_name, formatMoney(g.total_given), g.gift_count, fDate(g.last_gift_date),
+            g.branch_name, { money: Number(g.total_given) }, g.gift_count, fDate(g.last_gift_date),
           ])}
           filename="top-givers"
           onClose={() => setExportGiving(null)}
@@ -1638,9 +1497,9 @@ export function ReportsPage() {
           title="Monthly Expense by Category"
           columns={['Month', ...expenseChart.categories, 'Total']}
           rows={expenseChart.data.map(r => {
-            const cells = expenseChart.categories.map(c => formatMoney(Number(r[c] ?? 0)))
+            const cells = expenseChart.categories.map(c => ({ money: Number(r[c] ?? 0) }))
             const total = expenseChart.categories.reduce((s, c) => s + Number(r[c] ?? 0), 0)
-            return [monthLabel(String(r.month)), ...cells, formatMoney(total)]
+            return [monthLabel(String(r.month)), ...cells, { money: total }]
           })}
           filename={`expense-by-category-${expYear}`}
           onClose={() => setExportExpense(null)}
@@ -1650,21 +1509,9 @@ export function ReportsPage() {
         <ExportModal
           title="Expense by Category"
           columns={['Category', 'Entries', 'Total Spent']}
-          rows={expenseChart.catRows.map(c => [c.category, c.cnt, formatMoney(c.total)])}
+          rows={expenseChart.catRows.map(c => [c.category, c.cnt, { money: c.total }])}
           filename={`expense-categories-${expYear}`}
           onClose={() => setExportExpense(null)}
-        />
-      )}
-      {exportAtRisk && (
-        <ExportModal
-          title="Members at Risk"
-          columns={['Name', 'Member #', 'Branch', 'Group', 'Last Seen', 'Days Absent']}
-          rows={atRisk.map(m => [
-            `${m.first_name} ${m.last_name}`, m.member_number,
-            m.branch_name, m.group_name, fDate(m.last_seen), m.days_since,
-          ])}
-          filename="members-at-risk"
-          onClose={() => setExportAtRisk(false)}
         />
       )}
       {exportNewMembers && (

@@ -20,7 +20,7 @@ import type { CellDef, RowInput, Styles } from 'jspdf-autotable'
 //     TOTAL ......................... (group sub-total)
 //   GRAND TOTAL ..................... (expenditure)
 //
-// This sits alongside the generic ExportModal (CSV / Excel / PDF) — it does not
+// This sits alongside the generic ExportModal (Excel / PDF) — it does not
 // replace it.
 // ─────────────────────────────────────────────────────────────────────────────
 

@@ -4,7 +4,10 @@ import { toast } from 'sonner'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { MemberAvatar } from './MemberAvatar'
+import { VoidEntryDialog } from './VoidEntryDialog'
 import { useMoney } from '../contexts/CurrencyContext'
+import { useFinancePin } from '../contexts/FinancePinContext'
+import { closedMonthMessage, formatDay, isMonthClosed } from '../lib/givingMonth'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -32,7 +35,10 @@ interface Payment {
   payment_method: 'cash' | 'momo' | 'bank_transfer' | 'cheque'
   reference_number: string | null
   notes: string | null
+  transactions: { id: string }[]
 }
+
+interface Correction { id: string; amount: number; created_at: string }
 
 interface Props {
   pledge: PledgePanelData | null
@@ -62,11 +68,13 @@ const METHOD_LABEL: Record<Payment['payment_method'], string> = {
 
 export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt }: Props) {
   const { amountStep, currencySymbol, formatMoney, symbolInset } = useMoney()
+  const { ensurePin } = useFinancePin()
   const navigate = useNavigate()
   const { user } = useAuth()
   const isOpen = pledge !== null
 
   const [payments, setPayments] = useState<Payment[]>([])
+  const [corrections, setCorrections] = useState<Correction[]>([])
   const [loadingPayments, setLoadingPayments] = useState(false)
 
   // Record-payment form state
@@ -80,23 +88,34 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
 
   // Delete confirmations
   const [confirmDeletePledge, setConfirmDeletePledge]   = useState(false)
-  const [confirmDeletePayment, setConfirmDeletePayment] = useState<string | null>(null)
+  const [voidingPayment, setVoidingPayment] = useState<Payment | null>(null)
   const [deleting, setDeleting] = useState(false)
 
   const loadPayments = useCallback(async () => {
     if (!pledge) return
     setLoadingPayments(true)
-    const { data, error } = await supabase
-      .from('pledge_payments')
-      .select('id, amount, payment_date, payment_method, reference_number, notes')
-      .eq('pledge_id', pledge.id)
-      .order('payment_date', { ascending: false })
-      .order('created_at', { ascending: false })
-    if (error) {
+    const [paid, corrected] = await Promise.all([
+      supabase
+        .from('pledge_payments')
+        .select('id, amount, payment_date, payment_method, reference_number, notes, transactions!transactions_pledge_payment_id_fkey(id)')
+        .eq('pledge_id', pledge.id)
+        .order('payment_date', { ascending: false })
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('transactions')
+        .select('id, amount, created_at')
+        .eq('pledge_id', pledge.id)
+        .not('corrects_id', 'is', null)
+        .eq('is_voided', false)
+        .order('created_at', { ascending: false }),
+    ])
+    if (paid.error || corrected.error) {
       toast.error('Could not load payment history')
       setPayments([])
+      setCorrections([])
     } else {
-      setPayments((data ?? []) as Payment[])
+      setPayments((paid.data ?? []) as unknown as Payment[])
+      setCorrections((corrected.data ?? []) as Correction[])
     }
     setLoadingPayments(false)
   }, [pledge])
@@ -108,7 +127,7 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
     } else {
       // reset form on close
       setShowForm(false); setAmount(''); setReference(''); setPayNotes(''); setMethod('cash')
-      setConfirmDeletePledge(false); setConfirmDeletePayment(null)
+      setConfirmDeletePledge(false); setVoidingPayment(null)
     }
   }, [pledge, loadPayments, openDeletePrompt])
 
@@ -133,6 +152,7 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
     if (!user) return
     if (!numAmount || numAmount <= 0) { toast.error('Enter an amount greater than 0'); return }
     if (!payDate) { toast.error('Pick a payment date'); return }
+    if (isMonthClosed(payDate)) { toast.error(closedMonthMessage(payDate)); return }
 
     setSaving(true)
     const { error } = await supabase.from('pledge_payments').insert({
@@ -160,13 +180,13 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
     onChanged()
   }
 
-  const deletePayment = async (paymentId: string) => {
-    setDeleting(true)
-    const { error } = await supabase.from('pledge_payments').delete().eq('id', paymentId)
-    setDeleting(false)
-    setConfirmDeletePayment(null)
-    if (error) { toast.error(error.message); return }
-    toast.success('Payment removed')
+  const askToVoid = async (payment: Payment) => {
+    if (payment.transactions.length === 0) toast.error("You can't void this payment")
+    else if (await ensurePin()) setVoidingPayment(payment)
+  }
+
+  const paymentVoided = async () => {
+    setVoidingPayment(null)
     await loadPayments()
     onChanged()
   }
@@ -412,6 +432,18 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
 
           {/* Payment history */}
           <div style={{ ...label, marginBottom: 8 }}>Payment history</div>
+          {!loadingPayments && corrections.map(c => (
+            <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderTop: '0.5px solid var(--dm-border-soft)', fontSize: 13, color: 'var(--dm-text-ink)' }}>
+              <div style={{ flex: 1 }}>{formatDay(new Date(c.created_at))} · Correction</div>
+              <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontWeight: 600 }}>{formatMoney(c.amount)}</div>
+              <button
+                onClick={() => navigate(`/donations/${c.id}`)}
+                style={{ border: 'none', background: 'none', padding: 0, font: 'inherit', fontWeight: 600, fontSize: 12.5, color: '#4F6BED', cursor: 'pointer' }}
+              >
+                View
+              </button>
+            </div>
+          ))}
           {loadingPayments ? (
             <div style={{ fontSize: 13, color: 'var(--dm-text-muted)', padding: '10px 0' }}>Loading…</div>
           ) : payments.length === 0 ? (
@@ -440,20 +472,31 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
                 <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, fontWeight: 600, color: 'var(--dm-text-ink)' }}>
                   {formatMoney(p.amount)}
                 </div>
-                <button
-                  aria-label="Delete payment"
-                  onClick={() => setConfirmDeletePayment(p.id)}
-                  style={{
-                    width: 28, height: 28, borderRadius: 6, border: 'none',
-                    background: 'transparent', color: 'var(--dm-text-muted)',
-                    display: 'grid', placeItems: 'center', cursor: 'pointer',
-                  }}
-                  title="Delete payment"
-                >
-                  <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
-                    <path d="M2.5 4h9M5.5 4V2.5h3V4M4 4l.5 8h5L10 4M6 6.5v3M8 6.5v3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
+                {isMonthClosed(p.payment_date) ? (
+                  p.transactions[0] && (
+                    <button
+                      onClick={() => navigate(`/donations/${p.transactions[0].id}`)}
+                      style={{ border: 'none', background: 'none', padding: 0, font: 'inherit', fontWeight: 600, fontSize: 12.5, color: '#4F6BED', cursor: 'pointer' }}
+                    >
+                      View
+                    </button>
+                  )
+                ) : (
+                  <button
+                    aria-label="Void payment"
+                    onClick={() => askToVoid(p)}
+                    style={{
+                      width: 28, height: 28, borderRadius: 6, border: 'none',
+                      background: 'transparent', color: 'var(--dm-text-muted)',
+                      display: 'grid', placeItems: 'center', cursor: 'pointer',
+                    }}
+                    title="Void payment"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+                      <path d="M2.5 4h9M5.5 4V2.5h3V4M4 4l.5 8h5L10 4M6 6.5v3M8 6.5v3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                )}
               </div>
             ))
           )}
@@ -475,18 +518,21 @@ export function PledgeDetailPanel({ pledge, onClose, onChanged, openDeletePrompt
           />
         )}
 
-        {/* Delete payment confirmation */}
-        {confirmDeletePayment && (
-          <ConfirmSheet
-            title="Delete this payment?"
-            body="The matching entry under Transactions is also removed. The pledge's progress will update."
-            confirmLabel={deleting ? 'Deleting…' : 'Delete payment'}
-            onConfirm={() => deletePayment(confirmDeletePayment)}
-            onCancel={() => setConfirmDeletePayment(null)}
-            danger
-          />
-        )}
       </aside>
+
+      {voidingPayment && (
+        <VoidEntryDialog
+          entryId={voidingPayment.transactions[0].id}
+          amount={voidingPayment.amount}
+          details={[
+            { label: 'Member', value: pledge.member ? `${pledge.member.first_name} ${pledge.member.last_name}` : 'Anonymous' },
+            { label: 'Pledge payment', value: METHOD_LABEL[voidingPayment.payment_method] },
+            { label: 'Date received', value: formatFullDate(voidingPayment.payment_date) },
+          ]}
+          onCancel={() => setVoidingPayment(null)}
+          onDone={paymentVoided}
+        />
+      )}
     </>
   )
 }

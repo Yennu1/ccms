@@ -106,7 +106,7 @@ function ScheduleBuilder({ entries, onChange }: {
                       cursor: 'pointer',
                       fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
                       fontWeight: active ? 600 : 500, fontSize: 12,
-                      color: active ? '#4F6BED' : 'var(--dm-text-body)',
+                      color: active ? 'var(--avatar-1-fg)' : 'var(--dm-text-body)',
                       transition: 'all 0.12s',
                     }}
                   >
@@ -152,7 +152,7 @@ function ScheduleBuilder({ entries, onChange }: {
           height: 32, padding: '0 12px', borderRadius: 8,
           border: '0.5px solid var(--dm-border-soft)', background: 'var(--dm-bg-card)',
           fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-          fontWeight: 500, fontSize: 12.5, color: '#4F6BED',
+          fontWeight: 500, fontSize: 12.5, color: 'var(--avatar-1-fg)',
           cursor: 'pointer', transition: 'all 0.12s',
         }}
         onMouseEnter={e => (e.currentTarget.style.background = 'var(--avatar-1-bg)')}
@@ -360,7 +360,7 @@ export function GroupNewPage() {
               <label style={labelStyle}>Status</label>
               <div style={{ display: 'flex', gap: 8 }}>
                 {[{ v: true, l: 'Active' }, { v: false, l: 'Inactive' }].map(opt => (
-                  <button key={String(opt.v)} type="button" onClick={() => setIsActive(opt.v)} style={{ flex: 1, padding: '8px 12px', borderRadius: 8, border: `1.5px solid ${isActive === opt.v ? '#4F6BED' : 'var(--dm-border-soft)'}`, background: isActive === opt.v ? 'var(--avatar-1-bg)' : 'var(--dm-bg-card)', cursor: 'pointer', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: isActive === opt.v ? '#4F6BED' : 'var(--dm-text-body)' }}>
+                  <button key={String(opt.v)} type="button" onClick={() => setIsActive(opt.v)} style={{ flex: 1, padding: '8px 12px', borderRadius: 8, border: `1.5px solid ${isActive === opt.v ? '#4F6BED' : 'var(--dm-border-soft)'}`, background: isActive === opt.v ? 'var(--avatar-1-bg)' : 'var(--dm-bg-card)', cursor: 'pointer', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: isActive === opt.v ? 'var(--avatar-1-fg)' : 'var(--dm-text-body)' }}>
                     {opt.l}
                   </button>
                 ))}

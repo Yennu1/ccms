@@ -16,7 +16,6 @@ const eventSchema = z.object({
   branch_id: z.string().min(1, 'Branch is required'),
   starts_at: z.string().min(1, 'Start date/time is required'),
   ends_at: z.string().optional(),
-  expected_attendance: z.number().int().positive().optional().nullable(),
   speaker: z.string().optional(),
   location: z.string().optional(),
   description: z.string().optional(),
@@ -137,7 +136,6 @@ export function EditEventPage() {
           branch_id: data.branch_id ?? '',
           starts_at: toDatetimeLocal(data.starts_at),
           ends_at: toDatetimeLocal(data.ends_at),
-          expected_attendance: data.expected_attendance ?? null,
           speaker: data.speaker ?? '',
           location: data.location ?? '',
           description: data.description ?? '',
@@ -165,7 +163,6 @@ export function EditEventPage() {
           branch_id: values.branch_id || null,
           starts_at: values.starts_at,
           ends_at: values.ends_at || null,
-          expected_attendance: values.expected_attendance ?? null,
           speaker: values.speaker || null,
           location: values.location || null,
           description: values.description || null,
@@ -291,22 +288,9 @@ export function EditEventPage() {
               </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
-              <div>
-                <label style={labelStyle}>Speaker / Preacher</label>
-                <input className="ee-input" {...register('speaker')} placeholder="e.g. Pastor John Smith" style={{ ...inputBase }} />
-              </div>
-              <div>
-                <label style={labelStyle}>Expected Attendance</label>
-                <input
-                  className="ee-input"
-                  type="number"
-                  min="1"
-                  {...register('expected_attendance', { valueAsNumber: true, setValueAs: v => v === '' ? null : Number(v) })}
-                  placeholder="e.g. 250"
-                  style={{ ...inputBase }}
-                />
-              </div>
+            <div style={{ marginBottom: 14 }}>
+              <label style={labelStyle}>Speaker / Preacher</label>
+              <input className="ee-input" {...register('speaker')} placeholder="e.g. Pastor John Smith" style={{ ...inputBase }} />
             </div>
 
             <div style={{ marginBottom: 14 }}>

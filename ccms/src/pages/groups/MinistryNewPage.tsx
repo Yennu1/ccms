@@ -225,7 +225,7 @@ export function MinistryNewPage() {
                 ].map(opt => (
                   <button key={String(opt.value)} type="button" onClick={() => { setIsOrgWide(opt.value); if (opt.value) setBranchId('') }}
                     style={{ flex: 1, padding: '10px 16px', borderRadius: 8, border: `1.5px solid ${isOrgWide === opt.value ? '#4F6BED' : 'var(--dm-border-soft)'}`, background: isOrgWide === opt.value ? 'var(--avatar-1-bg)' : 'var(--dm-bg-card)', cursor: 'pointer', textAlign: 'left', transition: 'border-color 0.15s, background 0.15s' }}>
-                    <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: isOrgWide === opt.value ? '#4F6BED' : 'var(--dm-text-body)' }}>{opt.label}</div>
+                    <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: isOrgWide === opt.value ? 'var(--avatar-1-fg)' : 'var(--dm-text-body)' }}>{opt.label}</div>
                     <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11.5, color: 'var(--dm-text-muted)', marginTop: 2 }}>{opt.desc}</div>
                   </button>
                 ))}

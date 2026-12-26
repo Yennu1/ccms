@@ -49,6 +49,39 @@
 
     --dm-chart-tick: #6B7280;       /* axis labels */
     --dm-chart-grid: #E5E7EB;       /* grid lines */
+
+    /* ── Label colours, the same as on the Finance, Events and Members lists ── */
+    /* Giving types */
+    --cat-tithe-bg: #FEF6E5; --cat-tithe-fg: #8A6418; --cat-tithe-dot: #C8964A;
+    --cat-offering-bg: #DCFCE7; --cat-offering-fg: #166534; --cat-offering-dot: #22C55E;
+    --cat-building-bg: #E8ECF9; --cat-building-fg: #3349C7; --cat-building-dot: #7B93F5;
+    --cat-welfare-bg: #EDE9FE; --cat-welfare-fg: #5B21B6; --cat-welfare-dot: #8B5CF6;
+    --cat-thanksgiving-bg: #FFE4E6; --cat-thanksgiving-fg: #9F1239; --cat-thanksgiving-dot: #EF4444;
+    --cat-special-bg: #FCE7F3; --cat-special-fg: #9D174D; --cat-special-dot: #EC4899;
+    /* Event types */
+    --etype-sunday-bg: #E8ECF9; --etype-sunday-fg: #3349C7; --etype-sunday-dot: #4F6BED;
+    --etype-midweek-bg: #EDE9FE; --etype-midweek-fg: #5B21B6; --etype-midweek-dot: #8B5CF6;
+    --etype-prayer-bg: #F0FDFA; --etype-prayer-fg: #0F766E; --etype-prayer-dot: #0D9488;
+    --etype-youth-bg: #FFF7ED; --etype-youth-fg: #C2410C; --etype-youth-dot: #F97316;
+    --etype-special-bg: #FEF6E5; --etype-special-fg: #8A6418; --etype-special-dot: #C8964A;
+    --etype-outreach-bg: #DCFCE7; --etype-outreach-fg: #166534; --etype-outreach-dot: #22C55E;
+    --etype-conference-bg: #DBEAFE; --etype-conference-fg: #1E40AF; --etype-conference-dot: #3B82F6;
+    --etype-funeral-bg: #F3F4F6; --etype-funeral-fg: #6B7280; --etype-funeral-dot: #9CA3AF;
+    --etype-custom-bg: #FCE7F3; --etype-custom-fg: #9D174D; --etype-custom-dot: #EC4899;
+    /* Statuses */
+    --badge-active-bg: #DCFCE7; --badge-active-fg: #166534;
+    --badge-pending-bg: #FEF3C7; --badge-pending-fg: #92400E;
+    --badge-inactive-bg: #F3F4F6; --badge-inactive-fg: #6B7280;
+    --badge-deceased-bg: #FEE2E2; --badge-deceased-fg: #991B1B; --badge-deceased-dot: #F87171;
+    /* Initials circles */
+    --avatar-1-bg: #E8ECF9; --avatar-1-fg: #4F6BED;
+    --avatar-2-bg: #DCFCE7; --avatar-2-fg: #15803D;
+    --avatar-3-bg: #FEF3C7; --avatar-3-fg: #B45309;
+    --avatar-4-bg: #FCE7F3; --avatar-4-fg: #BE185D;
+    --avatar-5-bg: #EEF2FF; --avatar-5-fg: #4338CA;
+    --avatar-6-bg: #FFF7ED; --avatar-6-fg: #C2410C;
+    --avatar-7-bg: #F0FDFA; --avatar-7-fg: #0F766E;
+    --avatar-8-bg: #F5F3FF; --avatar-8-fg: #7C3AED;
   }
 
   .dark {
@@ -92,6 +125,39 @@
 
     --dm-chart-tick: #9CA3AF;       /* axis labels */
     --dm-chart-grid: rgba(255,255,255,0.08);  /* grid lines */
+
+    /* ── Label colours (the dots stay the same) ── */
+    /* Giving types */
+    --cat-tithe-bg: rgba(200,150,74,0.2); --cat-tithe-fg: #F0C987;
+    --cat-offering-bg: rgba(34,197,94,0.2); --cat-offering-fg: #86EFAC;
+    --cat-building-bg: rgba(79,107,237,0.2); --cat-building-fg: #A5B4FC;
+    --cat-welfare-bg: rgba(139,92,246,0.2); --cat-welfare-fg: #C4B5FD;
+    --cat-thanksgiving-bg: rgba(239,68,68,0.2); --cat-thanksgiving-fg: #FDA4AF;
+    --cat-special-bg: rgba(236,72,153,0.2); --cat-special-fg: #F9A8D4;
+    /* Event types */
+    --etype-sunday-bg: rgba(79,107,237,0.2); --etype-sunday-fg: #A5B4FC;
+    --etype-midweek-bg: rgba(139,92,246,0.2); --etype-midweek-fg: #C4B5FD;
+    --etype-prayer-bg: rgba(13,148,136,0.2); --etype-prayer-fg: #5EEAD4;
+    --etype-youth-bg: rgba(249,115,22,0.2); --etype-youth-fg: #FDBA74;
+    --etype-special-bg: rgba(200,150,74,0.2); --etype-special-fg: #F0C987;
+    --etype-outreach-bg: rgba(34,197,94,0.2); --etype-outreach-fg: #86EFAC;
+    --etype-conference-bg: rgba(59,130,246,0.2); --etype-conference-fg: #93C5FD;
+    --etype-funeral-bg: rgba(156,163,175,0.2); --etype-funeral-fg: #D1D5DB;
+    --etype-custom-bg: rgba(236,72,153,0.2); --etype-custom-fg: #F9A8D4;
+    /* Statuses */
+    --badge-active-bg: rgba(34,197,94,0.2); --badge-active-fg: #86EFAC;
+    --badge-pending-bg: rgba(245,158,11,0.2); --badge-pending-fg: #FCD34D;
+    --badge-inactive-bg: rgba(156,163,175,0.2); --badge-inactive-fg: #D1D5DB;
+    --badge-deceased-bg: rgba(248,113,113,0.2); --badge-deceased-fg: #FCA5A5;
+    /* Initials circles */
+    --avatar-1-bg: rgba(79,107,237,0.2); --avatar-1-fg: #A5B4FC;
+    --avatar-2-bg: rgba(34,197,94,0.2); --avatar-2-fg: #86EFAC;
+    --avatar-3-bg: rgba(245,158,11,0.2); --avatar-3-fg: #FCD34D;
+    --avatar-4-bg: rgba(236,72,153,0.2); --avatar-4-fg: #F9A8D4;
+    --avatar-5-bg: rgba(79,107,237,0.2); --avatar-5-fg: #A5B4FC;
+    --avatar-6-bg: rgba(249,115,22,0.2); --avatar-6-fg: #FDBA74;
+    --avatar-7-bg: rgba(13,148,136,0.2); --avatar-7-fg: #5EEAD4;
+    --avatar-8-bg: rgba(139,92,246,0.2); --avatar-8-fg: #C4B5FD;
   }
 }
 
@@ -105,17 +171,7 @@
   }
 }
 
-/* ── Print: show only the attendance sheet ─────────────────────────────────── */
-
-#ccms-print-sheet {
-  position: absolute;
-  top: -9999px;
-  left: -9999px;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-  visibility: hidden;
-}
+/* ── Print: hide the page. The gift receipt makes itself visible ───────────── */
 
 @media print {
   html, body {
@@ -125,19 +181,6 @@
   }
 
   body * { visibility: hidden; }
-
-  #ccms-print-sheet,
-  #ccms-print-sheet * { visibility: visible; }
-
-  #ccms-print-sheet {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: auto;
-    overflow: visible;
-    visibility: visible;
-  }
 
   @page {
     size: A4 portrait;

@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMoney } from '../../contexts/CurrencyContext'
+import { closedMonthMessage, isMonthClosed } from '../../lib/givingMonth'
 
 // ─── Schema ───────────────────────────────────────────────────────────────────
 
@@ -15,7 +16,9 @@ const expenseSchema = z.object({
   amount:         z.number().min(0.01, 'Amount must be greater than 0'),
   payment_method: z.enum(['cash', 'momo', 'bank_transfer', 'cheque']),
   branch_id:      z.string().optional(),
-  expense_date:   z.string().min(1, 'Please select a date'),
+  expense_date:   z.string().min(1, 'Please select a date').superRefine((date, ctx) => {
+    if (isMonthClosed(date)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: closedMonthMessage(date) })
+  }),
   notes:          z.string().optional(),
 })
 
@@ -78,6 +81,7 @@ export function AddExpensePage() {
 
   const selectedCategoryId = watch('category_id')
   const selectedMethod     = watch('payment_method')
+  const expenseDate        = watch('expense_date')
   const selectedCategory   = categories.find(c => c.id === selectedCategoryId)
 
   useEffect(() => {
@@ -371,7 +375,9 @@ export function AddExpensePage() {
                   {...register('expense_date')}
                   style={{ ...inputBase, fontFamily: "'IBM Plex Mono', monospace" }}
                 />
-                {errors.expense_date && <div style={errorStyle}>{errors.expense_date.message}</div>}
+                {(errors.expense_date || isMonthClosed(expenseDate)) && (
+                  <div role="alert" style={errorStyle}>{errors.expense_date?.message ?? closedMonthMessage(expenseDate)}</div>
+                )}
               </div>
             </div>
           </div>

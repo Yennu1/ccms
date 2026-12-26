@@ -7,6 +7,7 @@ import { SessionTimeoutWarning } from '../components/SessionTimeoutWarning'
 import { SidebarProvider, useSidebar } from '../contexts/SidebarContext'
 import { SettingsProvider } from '../contexts/SettingsContext'
 import { CurrencyProvider } from '../contexts/CurrencyContext'
+import { FinancePinProvider } from '../contexts/FinancePinContext'
 import { SettingsModal } from '../pages/settings/SettingsModal'
 
 function AppLayoutInner() {
@@ -67,7 +68,9 @@ export function AppLayout() {
     <CurrencyProvider>
       <SettingsProvider>
         <SidebarProvider>
-          <AppLayoutInner />
+          <FinancePinProvider>
+            <AppLayoutInner />
+          </FinancePinProvider>
         </SidebarProvider>
       </SettingsProvider>
     </CurrencyProvider>

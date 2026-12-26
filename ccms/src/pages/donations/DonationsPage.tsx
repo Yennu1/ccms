@@ -1,10 +1,13 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
+import { downloadLockedExcel, listRows } from '../../lib/lockedExcel'
+import { fetchAll } from '../../lib/fetchAll'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSidebar } from '../../contexts/SidebarContext'
 import { useMoney } from '../../contexts/CurrencyContext'
+import { formatDay, formatMonth, isForAnotherMonth } from '../../lib/givingMonth'
 import 'flag-icons/css/flag-icons.min.css'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -20,10 +23,15 @@ interface TxRow {
   amount: number
   payment_method: string
   transaction_date: string
+  credit_month: string
   reference_number: string | null
   branch_id: string | null
   created_at: string
   is_collective: boolean
+  is_voided: boolean
+  corrects_id: string | null
+  void_reason: string | null
+  voided_by_name: string | null
   transaction_categories: { id: string; name: string } | null
   member: { id: string; first_name: string; last_name: string; member_number: string; photo_url: string | null } | null
   branches: { id: string; name: string } | null
@@ -275,8 +283,6 @@ export function DonationsPage() {
   const [expenses, setExpenses] = useState<{ amount: number; expense_date: string }[]>([])
   const [branches, setBranches] = useState<Branch[]>([])
   const [loading, setLoading] = useState(true)
-  const [exportOpen, setExportOpen] = useState(false)
-  const exportRef = useRef<HTMLDivElement>(null)
 
   const [incomeHidden, setIncomeHidden] = useState<boolean>(() => localStorage.getItem('fin_income_hidden') === '1')
 
@@ -300,11 +306,12 @@ export function DonationsPage() {
     const fetchData = async () => {
       setLoading(true)
       const [txResult, branchResult, expResult] = await Promise.all([
-        supabase
+        fetchAll((from, to) => supabase
           .from('transactions')
           .select(`
             id, member_id, category_id, amount, payment_method,
-            transaction_date, reference_number, branch_id, created_at, is_collective,
+            transaction_date, credit_month, reference_number, branch_id, created_at, is_collective,
+            is_voided, void_reason, voided_by_name, corrects_id,
             transaction_categories(id, name),
             member:members!transactions_member_id_fkey(id, first_name, last_name, member_number, photo_url),
             branches(id, name),
@@ -312,15 +319,20 @@ export function DonationsPage() {
           `)
           .eq('org_id', user.org_id)
           .order('transaction_date', { ascending: false })
-          .order('created_at', { ascending: false }),
+          .order('created_at', { ascending: false })
+          .order('id')
+          .range(from, to)),
         supabase
           .from('branches')
           .select('id, name')
           .eq('org_id', user.org_id),
-        supabase
+        fetchAll((from, to) => supabase
           .from('expenses')
           .select('amount, expense_date')
-          .eq('org_id', user.org_id),
+          .eq('org_id', user.org_id)
+          .eq('is_voided', false)
+          .order('id')
+          .range(from, to)),
       ])
 
       if (txResult.error) {
@@ -348,7 +360,7 @@ export function DonationsPage() {
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0]
 
   const thisMonthTx = useMemo(() =>
-    transactions.filter(t => t.transaction_date >= startOfMonth),
+    transactions.filter(t => !t.is_voided && t.transaction_date >= startOfMonth),
     [transactions, startOfMonth]
   )
 
@@ -415,9 +427,12 @@ export function DonationsPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
 
+  // Voided entries stay in the list but never count in a total.
+  const counted = useMemo(() => filtered.filter(t => !t.is_voided), [filtered])
+
   // Card totals reflect whatever period the dateRange filter is set to
-  const periodTotal = filtered.reduce((s, t) => s + t.amount, 0)
-  const offeringsInPeriod = filtered
+  const periodTotal = counted.reduce((s, t) => s + t.amount, 0)
+  const offeringsInPeriod = counted
     .filter(t => getCategoryKey(t.transaction_categories?.name ?? '') === 'offering')
     .reduce((s, t) => s + t.amount, 0)
 
@@ -463,7 +478,7 @@ export function DonationsPage() {
   // 2nd- and 3rd-highest EXCLUDING offering (offering has its own card).
   const rankedCategories = useMemo(() => {
     const totals = new Map<string, number>()
-    for (const t of filtered) {
+    for (const t of counted) {
       const name = t.transaction_categories?.name ?? 'Uncategorised'
       totals.set(name, (totals.get(name) ?? 0) + t.amount)
     }
@@ -471,90 +486,42 @@ export function DonationsPage() {
       .filter(([name]) => getCategoryKey(name) !== 'offering')
       .map(([name, total]) => ({ name, total }))
       .sort((a, b) => b.total - a.total)
-  }, [filtered])
+  }, [counted])
 
   const secondHighest = rankedCategories[0] ?? null
   const thirdHighest  = rankedCategories[1] ?? null
 
-  useEffect(() => {
-    if (!exportOpen) return
-    function close(e: MouseEvent) {
-      if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
-        setExportOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [exportOpen])
-
-  const handleExportExcel = async () => {
+  const handleExportExcel = () => {
     if (!transactions || transactions.length === 0) {
       toast.error('No transactions to export')
       return
     }
 
-    const XLSX = await import('xlsx')
-
-    const rows = transactions.map(tx => ({
-      'Date': tx.transaction_date,
-      'Member Name': tx.member
-        ? `${tx.member.first_name} ${tx.member.last_name}`
-        : 'Anonymous',
-      'Member No': tx.member?.member_number ?? '—',
-      'Category': tx.transaction_categories?.name ?? '—',
-      [`Amount (${currencyCode})`]: tx.amount,
-      'Payment Method': tx.payment_method,
-      'Reference': tx.reference_number ?? '—',
-      'Branch': tx.branches?.name ?? '—',
-    }))
-
-    const ws = XLSX.utils.json_to_sheet(rows)
-    const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, 'Transactions')
-    XLSX.writeFile(wb, `ccms-transactions-${new Date().toISOString().split('T')[0]}.xlsx`)
+    const amount = `Amount (${currencyCode})`
+    downloadLockedExcel({
+      filename: `ccms-transactions-${new Date().toISOString().split('T')[0]}`,
+      sheetName: 'Transactions',
+      freeze: { rows: 1, columns: 0 },
+      rows: listRows(
+        ['Date received', 'Giving is for', 'Member Name', 'Member No', 'Category', amount, 'Payment Method', 'Reference', 'Branch', 'Status', 'Voided By', 'Void Reason'],
+        transactions.map(tx => [
+          tx.transaction_date,
+          formatMonth(tx.credit_month),
+          tx.member ? `${tx.member.first_name} ${tx.member.last_name}` : 'Anonymous',
+          tx.member?.member_number ?? '—',
+          tx.transaction_categories?.name ?? '—',
+          Number(tx.amount),
+          tx.payment_method,
+          tx.reference_number ?? '—',
+          tx.branches?.name ?? '—',
+          tx.is_voided ? 'Voided' : tx.corrects_id ? `Corrected ${formatDay(new Date(tx.created_at))}` : 'Confirmed',
+          tx.voided_by_name,
+          tx.void_reason,
+        ]),
+        [amount],
+      ),
+    })
     toast.success('Exported as Excel successfully')
-  }
-
-  const handleExport = () => {
-    if (!transactions || transactions.length === 0) {
-      toast.error('No transactions to export')
-      return
-    }
-
-    const headers = [
-      'Date', 'Member Name', 'Member No',
-      'Category', `Amount (${currencyCode})`, 'Payment Method',
-      'Reference', 'Branch', 'Recorded By'
-    ]
-
-    const rows = transactions.map(tx => [
-      tx.transaction_date,
-      tx.member
-        ? `${tx.member.first_name} ${tx.member.last_name}`
-        : 'Anonymous',
-      tx.member?.member_number ?? '—',
-      tx.transaction_categories?.name ?? '—',
-      tx.amount.toFixed(2),
-      tx.payment_method,
-      tx.reference_number ?? '—',
-      tx.branches?.name ?? '—',
-      tx.recorder?.full_name ?? '—',
-    ])
-
-    const csv = [headers, ...rows]
-      .map(row => row.map(cell =>
-        `"${String(cell).replace(/"/g, '""')}"`
-      ).join(','))
-      .join('\n')
-
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `ccms-transactions-${new Date().toISOString().split('T')[0]}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
-    toast.success('Transactions exported successfully')
   }
 
   const inputStyle: React.CSSProperties = {
@@ -653,58 +620,18 @@ export function DonationsPage() {
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div ref={exportRef} style={{ position: 'relative' }}>
-            <button
-              onClick={() => setExportOpen(o => !o)}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 8,
-                height: 36, padding: '0 14px', borderRadius: 8,
-                border: '0.5px solid var(--dm-border)', background: exportOpen ? 'var(--dm-bg-muted)' : 'var(--dm-bg-card)', color: 'var(--dm-text-body)',
-                fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                fontWeight: 600, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap',
-              }}
-            >
-              <ExportIcon /> Export
-              <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                <path d="M2 3.5l3 3 3-3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-            {exportOpen && (
-              <div style={{
-                position: 'absolute', top: 'calc(100% + 4px)', right: 0,
-                background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)',
-                borderRadius: 8, boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
-                zIndex: 100, minWidth: 180, padding: '4px 0',
-              }}>
-                <button
-                  onClick={() => { handleExport(); setExportOpen(false) }}
-                  style={{
-                    display: 'block', width: '100%', padding: '9px 14px',
-                    background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left',
-                    fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                    fontSize: 13, color: '#374151',
-                  }}
-                  onMouseEnter={e => (e.currentTarget.style.background = 'var(--dm-bg-muted)')}
-                  onMouseLeave={e => (e.currentTarget.style.background = 'none')}
-                >
-                  Export as CSV
-                </button>
-                <button
-                  onClick={() => { handleExportExcel(); setExportOpen(false) }}
-                  style={{
-                    display: 'block', width: '100%', padding: '9px 14px',
-                    background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left',
-                    fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                    fontSize: 13, color: '#374151',
-                  }}
-                  onMouseEnter={e => (e.currentTarget.style.background = 'var(--dm-bg-muted)')}
-                  onMouseLeave={e => (e.currentTarget.style.background = 'none')}
-                >
-                  Export as Excel (.xlsx)
-                </button>
-              </div>
-            )}
-          </div>
+          <button
+            onClick={handleExportExcel}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8,
+              height: 36, padding: '0 14px', borderRadius: 8,
+              border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', color: 'var(--dm-text-body)',
+              fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
+              fontWeight: 600, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap',
+            }}
+          >
+            <ExportIcon /> Export to Excel
+          </button>
           <button
             onClick={() => navigate('/donations/new')}
             style={{
@@ -936,6 +863,7 @@ export function DonationsPage() {
           { label: 'Transactions', active: true, onClick: () => {} },
           { label: 'Pledges', active: false, onClick: () => navigate('/donations/pledges') },
           { label: 'Expenses', active: false, onClick: () => navigate('/donations/expenses') },
+          { label: 'Activity', active: false, onClick: () => navigate('/donations/activity') },
         ].map(tab => (
           <button
             key={tab.label}
@@ -1097,9 +1025,11 @@ export function DonationsPage() {
                     {isCollective ? <CollectiveBadge /> : <CategoryPill categoryName={catName} />}
                   </td>
                   <td style={{ padding: '0 18px', textAlign: 'right' }}>
-                    <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: 'var(--dm-text-ink)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                    <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: t.is_voided ? 'var(--dm-text-muted)' : 'var(--dm-text-ink)', textDecoration: t.is_voided ? 'line-through' : undefined, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
                       {formatMoney(t.amount)}
                     </span>
+                    {t.is_voided && <div style={{ marginTop: 2 }}><span style={{ padding: '2px 8px', borderRadius: 999, background: '#FEE2E2', color: '#B91C1C', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11 }}>Voided</span></div>}
+                    {t.corrects_id && !t.is_voided && <div style={{ marginTop: 2 }}><span style={{ padding: '2px 8px', borderRadius: 999, background: '#E8ECF9', color: '#3349C7', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, whiteSpace: 'nowrap' }}>Corrected {formatDay(new Date(t.created_at))}</span></div>}
                   </td>
                   <td style={{ padding: '0 18px' }}>
                     <MethodPill method={t.payment_method} />
@@ -1108,6 +1038,11 @@ export function DonationsPage() {
                     <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: '#6B7280' }}>
                       {formatDate(t.transaction_date)}
                     </span>
+                    {isForAnotherMonth(t) && (
+                      <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11.5, fontWeight: 600, color: '#4F6BED', marginTop: 2, whiteSpace: 'nowrap' }}>
+                        For {formatMonth(t.credit_month)}
+                      </div>
+                    )}
                   </td>
                   <td style={{ padding: '0 18px' }}>
                     <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: '#4F6BED', fontWeight: 500 }}>
@@ -1187,7 +1122,7 @@ export function DonationsPage() {
                           </div>
                         </div>
                       </div>
-                      <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 14, fontWeight: 600, color: 'var(--dm-text-ink)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                      <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 14, fontWeight: 600, color: t.is_voided ? 'var(--dm-text-muted)' : 'var(--dm-text-ink)', textDecoration: t.is_voided ? 'line-through' : undefined, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
                         {formatMoney(t.amount)}
                       </span>
                     </div>
@@ -1195,9 +1130,11 @@ export function DonationsPage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         {isCollective ? <CollectiveBadge /> : <CategoryPill categoryName={catName} />}
                         <MethodPill method={t.payment_method} />
+                        {t.is_voided && <span style={{ padding: '2px 8px', borderRadius: 999, background: '#FEE2E2', color: '#B91C1C', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11 }}>Voided</span>}
+                        {t.corrects_id && !t.is_voided && <span style={{ padding: '2px 8px', borderRadius: 999, background: '#E8ECF9', color: '#3349C7', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, whiteSpace: 'nowrap' }}>Corrected {formatDay(new Date(t.created_at))}</span>}
                       </div>
                       <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: 'var(--dm-text-muted)' }}>
-                        {formatDate(t.transaction_date)} · {t.reference_number ?? t.id.slice(0, 8).toUpperCase()}
+                        {formatDate(t.transaction_date)}{isForAnotherMonth(t) && ` · For ${formatMonth(t.credit_month)}`} · {t.reference_number ?? t.id.slice(0, 8).toUpperCase()}
                       </span>
                     </div>
                   </div>

@@ -8,6 +8,10 @@ import { format, formatDistance } from 'date-fns'
 import { MemberAvatar } from '../../components/MemberAvatar'
 import { buildWhatsAppLink } from '../../lib/phone'
 import { useMoney } from '../../contexts/CurrencyContext'
+import { fetchAll } from '../../lib/fetchAll'
+import { hasFinanceAccess } from '../../lib/roleLabel'
+import { MemberGivingTab } from './MemberGivingTab'
+import type { MemberGift } from './MemberGivingTab'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -76,12 +80,6 @@ interface MemberOption {
   first_name: string
   last_name: string
   member_number: string | null
-}
-
-interface Transaction {
-  amount: number
-  transaction_date: string
-  transaction_categories: { name: string } | null
 }
 
 interface Member {
@@ -846,7 +844,7 @@ function DeleteMemberModal({
               Delete {memberName}?
             </div>
             <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-body)', lineHeight: 1.6, marginBottom: 16 }}>
-              This permanently removes this member and their attendance, group memberships, and notes. This cannot be undone.
+              This permanently removes this member and their group memberships and notes. This cannot be undone.
               <div style={{ marginTop: 10 }}>
                 Type <strong>{memberName}</strong> to confirm:
               </div>
@@ -1074,253 +1072,6 @@ function AssignToGroupModal({
             {saving ? 'Assigning…' : 'Assign to Group'}
           </button>
         </div>
-      </div>
-    </div>
-  )
-}
-
-// ─── Attendance Tab Component ─────────────────────────────────────────────────
-
-interface AttRecord {
-  id: string
-  event_id: string
-  events: { id: string; name: string; event_type: string | null; starts_at: string } | null
-}
-
-function getWeekNumber(date: Date): number {
-  const d = new Date(date)
-  d.setHours(0, 0, 0, 0)
-  d.setDate(d.getDate() + 4 - (d.getDay() || 7))
-  const yearStart = new Date(d.getFullYear(), 0, 1)
-  return Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7)
-}
-
-const ATT_TYPE_STYLES: Record<string, { bg: string; color: string; dot: string; label: string }> = {
-  sunday_service:         { bg: '#E8ECF9', color: '#3349C7', dot: '#4F6BED', label: 'Sunday Service' },
-  midweek_service:        { bg: '#EDE9FE', color: '#5B21B6', dot: '#8B5CF6', label: 'Midweek Service' },
-  prayer_meeting:         { bg: '#F0FDFA', color: '#0F766E', dot: '#0D9488', label: 'Prayer Meeting' },
-  youth_service:          { bg: '#FFF7ED', color: '#C2410C', dot: '#F97316', label: 'Youth Service' },
-  special_programme:      { bg: '#FEF6E5', color: '#8A6418', dot: '#C8964A', label: 'Special Programme' },
-  outreach:               { bg: '#DCFCE7', color: '#166534', dot: '#22C55E', label: 'Outreach' },
-  conference:             { bg: '#DBEAFE', color: '#1E40AF', dot: '#3B82F6', label: 'Conference' },
-  funeral_burial_service: { bg: '#F3F4F6', color: '#6B7280', dot: '#9CA3AF', label: 'Funeral/Burial' },
-}
-
-function getAttTypeStyle(type: string | null) {
-  return ATT_TYPE_STYLES[type ?? ''] ?? { bg: '#F3F4F6', color: '#6B7280', dot: '#9CA3AF', label: type ?? 'Event' }
-}
-
-function heatmapColor(count: number): string {
-  if (count === 0) return '#E8ECF9'
-  if (count === 1) return '#C4CEEB'
-  if (count === 2) return '#8FA3E8'
-  return '#4F6BED'
-}
-
-const ATT_PAGE = 10
-
-function MemberAttendanceTab({ memberId }: { memberId: string }) {
-  const navigate = useNavigate()
-  const [records, setRecords] = useState<AttRecord[]>([])
-  const [loading, setLoading] = useState(true)
-  const [page, setPage] = useState(1)
-
-  useEffect(() => {
-    supabase
-      .from('attendance')
-      .select('id, event_id, events(id, name, event_type, starts_at)')
-      .eq('member_id', memberId)
-      .order('created_at', { ascending: false })
-      .then(({ data }) => {
-        setRecords((data ?? []) as unknown as AttRecord[])
-        setLoading(false)
-      })
-  }, [memberId])
-
-  const now = new Date()
-  const currentYear = now.getFullYear()
-  const threeMonthsAgo = new Date(now)
-  threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3)
-
-  const last3MonthsRecords = records.filter(r => r.events && new Date(r.events.starts_at) >= threeMonthsAgo)
-  const last3MonthsPresent = last3MonthsRecords.length
-  const attendanceRate = last3MonthsRecords.length > 0
-    ? Math.round((last3MonthsPresent / last3MonthsRecords.length) * 100)
-    : 0
-
-  const ytdTotal = records.filter(r => r.events && new Date(r.events.starts_at).getFullYear() === currentYear).length
-
-  // Weekly streak: consecutive weeks going back from this week with ≥1 present record
-  const presentRecords = records.filter(r => r.events)
-  const presentWeeks = new Set(
-    presentRecords.map(r => {
-      const d = new Date(r.events!.starts_at)
-      return `${d.getFullYear()}-${getWeekNumber(d)}`
-    })
-  )
-  let streak = 0
-  const cur = new Date()
-  for (let w = 0; w < 52; w++) {
-    const key = `${cur.getFullYear()}-${getWeekNumber(cur)}`
-    if (presentWeeks.has(key)) { streak++ }
-    else if (w > 0) break
-    cur.setDate(cur.getDate() - 7)
-  }
-
-  // Heatmap: weeks of current year
-  const startOfYear = new Date(currentYear, 0, 1)
-  const weeksInYear = 52
-  const countByWeek: Record<number, number> = {}
-  for (const r of records) {
-    if (!r.events) continue
-    const d = new Date(r.events.starts_at)
-    if (d.getFullYear() !== currentYear) continue
-    const wk = getWeekNumber(d)
-    countByWeek[wk] = (countByWeek[wk] ?? 0) + 1
-  }
-
-  // History table
-  const historyRecords = records.filter(r => r.events)
-  const totalPages = Math.max(1, Math.ceil(historyRecords.length / ATT_PAGE))
-  const paginated = historyRecords.slice((page - 1) * ATT_PAGE, page * ATT_PAGE)
-
-  const statCardStyle: React.CSSProperties = {
-    background: 'var(--dm-bg-card)', border: '1px solid var(--dm-border-soft)', borderRadius: 16,
-    padding: '18px 20px', flex: 1, position: 'relative',
-    boxShadow: '0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04)',
-  }
-
-  if (loading) return (
-    <div style={{ padding: '40px 0', textAlign: 'center', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: '#9CA3AF' }}>
-      Loading attendance…
-    </div>
-  )
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-
-      {/* Stat Cards */}
-      <div style={{ display: 'flex', gap: 14 }}>
-        <div style={statCardStyle}>
-          <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 10.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--dm-text-secondary)', marginBottom: 4 }}>Attendance Rate</div>
-          <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 700, fontSize: 28, color: 'var(--dm-text-ink)', lineHeight: 1.1 }}>{last3MonthsRecords.length === 0 ? '—' : `${attendanceRate}%`}</div>
-          <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11.5, color: '#9CA3AF', marginTop: 3 }}>last 3 months</div>
-          <div style={{ position: 'absolute', top: 16, right: 16, width: 8, height: 8, borderRadius: '50%', background: '#4F6BED' }} />
-        </div>
-        <div style={statCardStyle}>
-          <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 10.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--dm-text-secondary)', marginBottom: 4 }}>Current Streak</div>
-          <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 700, fontSize: 28, color: 'var(--dm-text-ink)', lineHeight: 1.1 }}>{streak} <span style={{ fontSize: 14, fontWeight: 500, color: '#6B7280' }}>wks</span></div>
-          <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11.5, color: '#9CA3AF', marginTop: 3 }}>consecutive weeks</div>
-          <div style={{ position: 'absolute', top: 16, right: 16, width: 8, height: 8, borderRadius: '50%', background: '#22C55E' }} />
-        </div>
-        <div style={statCardStyle}>
-          <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 10.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--dm-text-secondary)', marginBottom: 4 }}>Services YTD</div>
-          <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 700, fontSize: 28, color: 'var(--dm-text-ink)', lineHeight: 1.1 }}>{ytdTotal}</div>
-          <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11.5, color: '#9CA3AF', marginTop: 3 }}>{currentYear} year-to-date</div>
-          <div style={{ position: 'absolute', top: 16, right: 16, width: 8, height: 8, borderRadius: '50%', background: '#C8964A' }} />
-        </div>
-      </div>
-
-      {/* Heatmap */}
-      <div style={{ background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)', borderRadius: 12, padding: '16px 20px' }}>
-        <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: 'var(--dm-text-ink)', marginBottom: 12 }}>
-          Attendance Heatmap — {currentYear}
-        </div>
-        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-          {Array.from({ length: weeksInYear }, (_, i) => {
-            const wk = i + 1
-            const count = countByWeek[wk] ?? 0
-            const startDay = new Date(startOfYear)
-            startDay.setDate(startDay.getDate() + (wk - 1) * 7)
-            const label = `Week ${wk}: ${count} service${count !== 1 ? 's' : ''} attended`
-            return (
-              <div
-                key={wk}
-                title={label}
-                style={{
-                  width: 14, height: 14, borderRadius: 3,
-                  background: heatmapColor(count),
-                  cursor: 'default',
-                  transition: 'transform 0.1s',
-                }}
-                onMouseEnter={e => (e.currentTarget.style.transform = 'scale(1.3)')}
-                onMouseLeave={e => (e.currentTarget.style.transform = 'scale(1)')}
-              />
-            )
-          })}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10 }}>
-          <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11, color: '#9CA3AF' }}>Less</span>
-          {[0, 1, 2, 3].map(n => (
-            <div key={n} style={{ width: 12, height: 12, borderRadius: 2, background: heatmapColor(n) }} />
-          ))}
-          <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11, color: '#9CA3AF' }}>More</span>
-        </div>
-      </div>
-
-      {/* History Table */}
-      <div style={{ background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)', borderRadius: 12, overflow: 'hidden' }}>
-        <div style={{ padding: '14px 18px', borderBottom: '0.5px solid #F3F4F6' }}>
-          <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: 'var(--dm-text-ink)' }}>Attendance History</div>
-        </div>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr>
-              {['Event', 'Type', 'Date', 'Status', ''].map((h, i) => (
-                <th key={i} style={{ padding: '10px 18px', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 10.5, color: '#9CA3AF', textTransform: 'uppercase', letterSpacing: '0.06em', textAlign: 'left', borderBottom: '0.5px solid #EFF1F7', background: '#FAFBFE', whiteSpace: 'nowrap' }}>
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {paginated.length === 0 ? (
-              <tr><td colSpan={5} style={{ padding: '40px 0', textAlign: 'center', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: '#9CA3AF' }}>No attendance records found.</td></tr>
-            ) : paginated.map((r) => {
-              if (!r.events) return null
-              const ts = getAttTypeStyle(r.events.event_type)
-              return (
-                <tr key={r.id} onClick={() => navigate(`/events/${r.events!.id}`)} style={{ borderBottom: '0.5px solid #EFF1F7', height: 52, background: 'var(--dm-bg-card)', cursor: 'pointer', transition: 'background 0.1s' }}
-                  onMouseEnter={e => (e.currentTarget.style.background = 'var(--dm-bg-muted)')} onMouseLeave={e => (e.currentTarget.style.background = 'var(--dm-bg-card)')}>
-                  <td style={{ padding: '0 18px' }}>
-                    <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 13, color: 'var(--dm-text-ink)' }}>{r.events.name}</div>
-                  </td>
-                  <td style={{ padding: '0 18px' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '2px 9px', borderRadius: 999, background: ts.bg, color: ts.color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, whiteSpace: 'nowrap' }}>
-                      <span style={{ width: 5, height: 5, borderRadius: '50%', background: ts.dot }} />
-                      {ts.label}
-                    </span>
-                  </td>
-                  <td style={{ padding: '0 18px' }}>
-                    <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11.5, color: '#6B7280' }}>
-                      {format(new Date(r.events.starts_at), 'MMM dd, yyyy')}
-                    </span>
-                  </td>
-                  <td style={{ padding: '0 18px' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', padding: '2px 9px', borderRadius: 999, background: '#DCFCE7', color: '#166534', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11.5 }}>
-                      Present
-                    </span>
-                  </td>
-                  <td style={{ padding: '0 12px' }}>
-                    <button onClick={e => { e.stopPropagation(); navigate(`/events/${r.events!.id}`) }} style={{ width: 26, height: 26, borderRadius: 5, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', display: 'grid', placeItems: 'center', color: 'var(--dm-text-secondary)', cursor: 'pointer' }}>
-                      <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                    </button>
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-        {historyRecords.length > ATT_PAGE && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 18px', borderTop: '0.5px solid #EFF1F7', background: '#FCFCFE' }}>
-            <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: '#6B7280' }}>
-              {Math.min((page - 1) * ATT_PAGE + 1, historyRecords.length)}–{Math.min(page * ATT_PAGE, historyRecords.length)} of {historyRecords.length}
-            </span>
-            <div style={{ flex: 1 }} />
-            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} style={{ height: 28, padding: '0 10px', borderRadius: 6, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', cursor: page === 1 ? 'not-allowed' : 'pointer', color: page === 1 ? 'var(--dm-text-muted)' : 'var(--dm-text-body)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12 }}>← Prev</button>
-            <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages} style={{ height: 28, padding: '0 10px', borderRadius: 6, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', cursor: page === totalPages ? 'not-allowed' : 'pointer', color: page === totalPages ? 'var(--dm-text-muted)' : 'var(--dm-text-body)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12 }}>Next →</button>
-          </div>
-        )}
       </div>
     </div>
   )
@@ -1586,14 +1337,17 @@ export function MemberProfilePage() {
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [toggling, setToggling] = useState(false)
-  const [activeTab, setActiveTab] = useState<'overview' | 'attendance' | 'groups'>('overview')
+  const [activeTab, setActiveTab] = useState<'overview' | 'giving' | 'groups'>('overview')
 
   const [relationships, setRelationships] = useState<Relationship[]>([])
   const [hoveredRelId, setHoveredRelId] = useState<string | null>(null)
   const [removingRelId, setRemovingRelId] = useState<string | null>(null)
   const [showAddRel, setShowAddRel] = useState(false)
 
-  const [transactions, setTransactions] = useState<Transaction[]>([])
+  // null while loading. Voided gifts are left out.
+  const [gifts, setGifts] = useState<MemberGift[] | null>(null)
+  const [giftsFailed, setGiftsFailed] = useState(false)
+  const canSeeGiving = hasFinanceAccess(user?.role)
 
   const [sidebarGroups, setSidebarGroups] = useState<SidebarGroupMembership[]>([])
   const [sidebarGroupsLoading, setSidebarGroupsLoading] = useState(true)
@@ -1649,18 +1403,21 @@ export function MemberProfilePage() {
     setRelationships((data ?? []) as unknown as Relationship[])
   }
 
-  const fetchTransactions = async () => {
-    if (!id || !user) return
-    const currentYear = new Date().getFullYear()
-    const startOfYear = `${currentYear}-01-01`
-    const { data } = await supabase
+  const fetchGifts = async () => {
+    if (!id || !user || !canSeeGiving) return
+    setGiftsFailed(false)
+    const { data, error } = await fetchAll((from, to) => supabase
       .from('transactions')
-      .select('amount, transaction_date, transaction_categories(name)')
+      .select('id, amount, transaction_date, credit_month, created_at, corrects_id, transaction_categories(name)')
       .eq('member_id', id)
       .eq('org_id', user.org_id)
-      .gte('transaction_date', startOfYear)
+      .eq('is_voided', false)
       .order('transaction_date', { ascending: false })
-    setTransactions((data ?? []) as unknown as Transaction[])
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to))
+    if (error) setGiftsFailed(true)
+    else setGifts((data ?? []) as unknown as MemberGift[])
   }
 
   const fetchSidebarGroups = async () => {
@@ -1744,7 +1501,8 @@ export function MemberProfilePage() {
   useEffect(() => {
     if (user) {
       fetchRelationships()
-      fetchTransactions()
+      setGifts(null)
+      fetchGifts()
     }
   }, [id, user])
 
@@ -1796,14 +1554,16 @@ export function MemberProfilePage() {
     ? format(new Date(member.membership_date), 'MMM yyyy')
     : null
 
-  // Giving summary
-  const ytdTotal = transactions.reduce((sum, t) => sum + (t.amount ?? 0), 0)
-  const lastGift = transactions[0] ?? null
+  // Giving summary, by the month each gift is for (the same as the Giving tab)
+  const currentYear = new Date().getFullYear()
+  const giftsThisYear = (gifts ?? []).filter(g => g.credit_month.startsWith(String(currentYear)))
+  const yearTotal = giftsThisYear.reduce((sum, g) => sum + Number(g.amount), 0)
+  const lastGift = gifts?.find(g => !g.corrects_id) ?? null
 
   // Per-category breakdown, biggest first
   const givingByCategory = (() => {
     const map = new Map<string, number>()
-    for (const t of transactions) {
+    for (const t of giftsThisYear) {
       const name = t.transaction_categories?.name ?? 'Uncategorised'
       map.set(name, (map.get(name) ?? 0) + (t.amount ?? 0))
     }
@@ -1965,7 +1725,7 @@ export function MemberProfilePage() {
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: isMobile ? 'wrap' : 'nowrap' }}>
           <StatusBadge status={member.membership_status} />
 
           {/* Message button */}
@@ -2026,7 +1786,7 @@ export function MemberProfilePage() {
       <div style={{ display: 'flex', gap: 4, borderBottom: '0.5px solid #E5E7EB', marginBottom: 24 }}>
         {[
           { key: 'overview' as const, label: 'Overview' },
-          { key: 'attendance' as const, label: 'Attendance' },
+          ...(canSeeGiving ? [{ key: 'giving' as const, label: 'Giving' }] : []),
           { key: 'groups' as const, label: 'Groups' },
         ].map(tab => (
           <button
@@ -2048,7 +1808,15 @@ export function MemberProfilePage() {
         ))}
       </div>
 
-      {activeTab === 'attendance' && <MemberAttendanceTab memberId={member.id} />}
+      {activeTab === 'giving' && (
+        <MemberGivingTab
+          gifts={gifts}
+          failed={giftsFailed}
+          onRetry={fetchGifts}
+          memberName={`${member.first_name} ${member.last_name}`}
+          memberNumber={member.member_number}
+        />
+      )}
       {activeTab === 'groups' && <MemberGroupsTab memberId={member.id} orgId={member.org_id} />}
 
       {/* Two Column Layout */}
@@ -2347,16 +2115,16 @@ export function MemberProfilePage() {
           </div>
 
           {/* Giving Summary */}
-          <div style={cardStyle}>
+          {canSeeGiving && <div style={cardStyle}>
             <div style={cardHeaderStyle}>Giving Summary</div>
 
-            {transactions.length === 0 ? (
+            {!gifts?.length ? (
               <div style={{
                 fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
                 fontSize: 13, color: '#9CA3AF',
                 marginBottom: 12,
               }}>
-                No giving records yet.
+                {giftsFailed ? "Couldn't load the giving." : gifts ? 'No giving records yet.' : 'Loading…'}
               </div>
             ) : (
               <>
@@ -2366,13 +2134,13 @@ export function MemberProfilePage() {
                     fontWeight: 500, fontSize: 11, color: '#9CA3AF',
                     textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4,
                   }}>
-                    Total Given (YTD)
+                    Giving for {currentYear}
                   </div>
                   <div style={{
                     fontFamily: "'IBM Plex Mono', monospace",
                     fontSize: 16, color: 'var(--dm-text-ink)', fontWeight: 500,
                   }}>
-                    {formatMoneyShort(ytdTotal)}
+                    {formatMoneyShort(yearTotal)}
                   </div>
                 </div>
 
@@ -2414,20 +2182,20 @@ export function MemberProfilePage() {
               </>
             )}
 
-            <a
-              href={`/donations?member_id=${member.id}`}
-              onClick={e => { e.preventDefault(); navigate(`/donations?member_id=${member.id}`) }}
+            <button
+              type="button"
+              onClick={() => { setActiveTab('giving'); document.querySelector('main')?.scrollTo(0, 0) }}
               style={{
+                background: 'none', border: 'none', padding: 0, cursor: 'pointer',
                 fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                fontSize: 13, color: '#4F6BED', textDecoration: 'none',
-                display: 'inline-flex', alignItems: 'center', gap: 4,
+                fontSize: 13, color: '#4F6BED',
               }}
               onMouseEnter={e => (e.currentTarget.style.textDecoration = 'underline')}
               onMouseLeave={e => (e.currentTarget.style.textDecoration = 'none')}
             >
               View giving history →
-            </a>
-          </div>
+            </button>
+          </div>}
 
           {/* Quick Actions */}
           <div style={cardStyle}>

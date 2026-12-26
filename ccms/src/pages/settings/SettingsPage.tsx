@@ -7,6 +7,8 @@ import { useSettings } from '../../contexts/SettingsContext'
 import { useSidebar } from '../../contexts/SidebarContext'
 import { ROLE_LABELS } from '../../lib/constants'
 import { useCurrency } from '../../contexts/CurrencyContext'
+import { useFinancePin } from '../../contexts/FinancePinContext'
+import { hasFinanceAccess } from '../../lib/roleLabel'
 import { CURRENCIES } from '../../lib/currency'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -897,6 +899,7 @@ function EditRoleModal({ entry, branches, onClose, onSuccess }: {
 // ─── Access Control Tab ───────────────────────────────────────────────────────
 
 function AccessControlTab({ orgId }: { orgId: string }) {
+  const { user } = useAuth()
   const [userRoles, setUserRoles] = useState<UserRoleEntry[]>([])
   const [branches, setBranches] = useState<BranchOption[]>([])
   const [loading, setLoading] = useState(true)
@@ -956,6 +959,15 @@ function AccessControlTab({ orgId }: { orgId: string }) {
 
     toast.success('Access revoked')
     fetchData()
+  }
+
+  const handleResetPin = async (entry: UserRoleEntry) => {
+    const name = entry.profile?.full_name || 'this person'
+    if (!window.confirm(`Reset the finance PIN for ${name}? They will make a new one the next time they need it.`)) return
+
+    const { error } = await supabase.rpc('reset_finance_pin', { p_user_id: entry.user_id })
+    if (error) toast.error(error.message)
+    else toast.success('PIN reset')
   }
 
   const handleReactivate = async (entry: UserRoleEntry) => {
@@ -1059,7 +1071,7 @@ function AccessControlTab({ orgId }: { orgId: string }) {
             <div style={{ width: 130, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, color: 'var(--dm-text-muted)', letterSpacing: '0.07em', textTransform: 'uppercase' }}>Role</div>
             <div style={{ width: 150, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, color: 'var(--dm-text-muted)', letterSpacing: '0.07em', textTransform: 'uppercase' }}>Branch</div>
             <div style={{ width: 84, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, color: 'var(--dm-text-muted)', letterSpacing: '0.07em', textTransform: 'uppercase' }}>Status</div>
-            <div style={{ width: 64, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, color: 'var(--dm-text-muted)', letterSpacing: '0.07em', textTransform: 'uppercase', textAlign: 'right' }}>Actions</div>
+            <div style={{ width: 96, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, color: 'var(--dm-text-muted)', letterSpacing: '0.07em', textTransform: 'uppercase', textAlign: 'right' }}>Actions</div>
           </div>
 
           {userRoles.map((entry, idx) => {
@@ -1113,7 +1125,19 @@ function AccessControlTab({ orgId }: { orgId: string }) {
                 </div>
 
                 {/* Actions */}
-                <div style={{ width: 64, display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                <div style={{ width: 96, display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
+                  {entry.is_active && hasFinanceAccess(entry.role) && entry.user_id !== user?.id && (
+                    <button
+                      onClick={() => handleResetPin(entry)}
+                      title="Reset finance PIN"
+                      aria-label={`Reset finance PIN for ${name}`}
+                      style={{ width: 28, height: 28, borderRadius: 6, border: '0.5px solid var(--dm-border)', background: 'transparent', display: 'grid', placeItems: 'center', color: 'var(--dm-text-muted)', cursor: 'pointer' }}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <circle cx="8" cy="15" r="4" /><path d="M11 12l8-8M16 7l3 3" />
+                      </svg>
+                    </button>
+                  )}
                   <button
                     onClick={() => setEditTarget(entry)}
                     title="Edit role"
@@ -1158,6 +1182,7 @@ function AccessControlTab({ orgId }: { orgId: string }) {
 
 function ProfileTab() {
   const { user } = useAuth()
+  const { changePin } = useFinancePin()
   const [fullName, setFullName] = useState(user?.full_name ?? '')
   const [saving, setSaving] = useState(false)
   const [branchName, setBranchName] = useState<string | null>(null)
@@ -1296,6 +1321,18 @@ function ProfileTab() {
         <label style={modalLabelStyle()}>Branch</label>
         <input type="text" value={branchName ?? '…'} readOnly style={{ ...modalInputStyle(false), background: 'var(--dm-bg-muted)', color: 'var(--dm-text-secondary)', cursor: 'not-allowed' }} />
       </div>
+
+      {hasFinanceAccess(user?.role) && (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 28, padding: '14px 16px', borderRadius: 10, border: '0.5px solid var(--dm-border)' }}>
+          <div>
+            <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: 'var(--dm-text-ink)' }}>Finance PIN</div>
+            <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-muted)', marginTop: 2 }}>Needed to edit or void an entry</div>
+          </div>
+          <button type="button" onClick={async () => { if (await changePin()) toast.success('Finance PIN saved') }} style={{ height: 34, padding: '0 14px', borderRadius: 8, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: 'var(--dm-text-body)', cursor: 'pointer', flexShrink: 0 }}>
+            Set or change
+          </button>
+        </div>
+      )}
 
       <button onClick={handleSave} disabled={saving} style={{ height: 36, padding: '0 20px', borderRadius: 8, border: 'none', background: saving ? '#A5B4FC' : '#4F6BED', cursor: saving ? 'not-allowed' : 'pointer', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: '#fff' }}>
         {saving ? 'Saving…' : 'Save Changes'}
