@@ -213,11 +213,12 @@ export function LoginPage() {
 
         .login-form-side {
           flex: 0.95;
-          display: flex; align-items: center; justify-content: center;
+          display: flex;
           padding: 40px 48px;
           overflow-y: auto;
         }
-        .login-form-wrap { width: 100%; max-width: 420px; }
+        /* Auto margins centre the form without cutting off its top when it is taller than the screen */
+        .login-form-wrap { width: 100%; max-width: 420px; margin: auto; }
 
         .form-heading {
           font-family: 'Plus Jakarta Sans', sans-serif;
@@ -309,21 +310,38 @@ export function LoginPage() {
         }
         .back-link:hover { text-decoration: underline; }
 
+        /* Phones and tablets: banner and form scroll together as one page */
         @media (max-width: 900px) {
-          .login-root { flex-direction: column; }
-          .login-hero {
-            flex: none; min-height: 220px; margin: 0;
-            border-radius: 0 0 20px 20px; padding: 28px 24px;
+          .login-root {
+            position: relative; inset: auto;
+            flex-direction: column;
+            min-height: 100vh; min-height: 100dvh;
           }
-          .hero-center h1 { font-size: 28px; }
-          .login-form-side { flex: 1; padding: 28px 24px; }
-          .login-form-wrap { max-width: 100%; }
+          .login-hero {
+            flex: none; margin: 0;
+            border-radius: 0 0 24px 24px; padding: 28px 24px 32px;
+          }
+          .hero-center { flex: none; margin-top: 28px; }
+          .login-form-side {
+            flex: none; overflow: visible;
+            padding: 36px 24px 40px;
+          }
+          .login-form-wrap { margin: 0 auto; }
+          /* iOS zooms the page when a focused field is smaller than 16px */
+          .field-input { font-size: 16px; }
+          .pw-toggle { right: 2px; width: 44px; height: 44px; justify-content: center; }
+          .forgot-link, .signup-link a { display: inline-block; padding: 12px 0; margin: -12px 0; }
+          .back-link { padding: 12px 0; margin-top: 8px; }
         }
         @media (max-width: 480px) {
-          .login-hero { min-height: 190px; padding: 24px 20px; }
-          .hero-center h1 { font-size: 24px; }
+          .login-hero { padding: 24px 20px 28px; }
+          .hero-center { margin-top: 24px; }
+          .hero-center h1 { font-size: clamp(17px, 6vw, 24px); }
+          .hero-phrase-faded { margin-top: 6px; }
+          .hero-center p { font-size: 14px; margin-top: 12px; }
+          .login-form-side { padding: 32px 20px 36px; }
           .form-heading { font-size: 24px; }
-          .form-sub { font-size: 14px; }
+          .form-sub { font-size: 14px; margin-bottom: 26px; }
         }
       `}</style>
 
