@@ -310,38 +310,65 @@ export function LoginPage() {
         }
         .back-link:hover { text-decoration: underline; }
 
-        /* Phones and tablets: banner and form scroll together as one page */
+        /* Phones and tablets: a plain light page with just the logo and the form */
         @media (max-width: 900px) {
           .login-root {
             position: relative; inset: auto;
             flex-direction: column;
             min-height: 100vh; min-height: 100dvh;
+            background: linear-gradient(180deg, #EEF2FF 0%, #FFFFFF 300px);
           }
           .login-hero {
-            flex: none; margin: 0;
-            border-radius: 0 0 24px 24px; padding: 28px 24px 32px;
+            flex: none; margin: 0; align-items: center;
+            border-radius: 0; padding: 48px 24px 28px; background: none;
           }
-          .hero-center { flex: none; margin-top: 28px; }
+          .login-hero::before, .login-hero::after { content: none; }
+          .hero-logo-img {
+            box-sizing: border-box; width: 44px; height: 44px; padding: 5px; border-radius: 50%;
+            background: linear-gradient(180deg, #6480F6 0%, #4F6BED 48%, #4360E4 100%);
+          }
+          .hero-logo-name { font-size: 22px; font-weight: 700; color: #1B2352; letter-spacing: -0.02em; }
+          .hero-center { display: none; }
+
           .login-form-side {
             flex: none; overflow: visible;
-            padding: 36px 24px 40px;
+            padding: 0 24px 40px;
           }
           .login-form-wrap { margin: 0 auto; }
+          .form-heading { color: #1B2352; }
+          .form-sub { color: #667085; margin-bottom: 26px; }
+          .field-label { color: #1B2352; }
           /* iOS zooms the page when a focused field is smaller than 16px */
-          .field-input { font-size: 16px; }
-          .pw-toggle { right: 2px; width: 44px; height: 44px; justify-content: center; }
+          .field-input {
+            height: 52px; font-size: 16px; border-radius: 14px;
+            background: #F6F7FC; border-color: #E3E7F5;
+          }
+          .field-input:focus { background: #fff; }
+          .field-input::placeholder { color: #8A91A8; }
+          .pw-toggle { right: 4px; width: 44px; height: 44px; justify-content: center; color: #7A829C; }
+          .continue-btn {
+            height: 54px; border-radius: 999px; margin-top: 4px;
+            background: linear-gradient(180deg, #6480F6 0%, #4F6BED 48%, #4360E4 100%);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.4), 0 10px 22px -8px rgba(79,107,237,0.65);
+            transition: transform 0.12s;
+          }
+          .continue-btn:hover:not(:disabled) { background: linear-gradient(180deg, #6480F6 0%, #4F6BED 48%, #4360E4 100%); }
+          .continue-btn:active:not(:disabled), .google-btn:active { transform: scale(0.98); }
+          .continue-btn:disabled { box-shadow: none; }
+          .google-btn { height: 52px; border-radius: 999px; border-color: #E3E7F5; transition: transform 0.12s; }
+          .signup-link, .terms-text { color: #667085; }
+          .terms-text a { color: #4A5270; }
+          .divider-row { margin: 18px 0; }
+          .divider-line { background: #E8ECF9; }
+          .divider-text { color: #7A829C; }
           .forgot-link, .signup-link a { display: inline-block; padding: 12px 0; margin: -12px 0; }
           .back-link { padding: 12px 0; margin-top: 8px; }
         }
         @media (max-width: 480px) {
-          .login-hero { padding: 24px 20px 28px; }
-          .hero-center { margin-top: 24px; }
-          .hero-center h1 { font-size: clamp(17px, 6vw, 24px); }
-          .hero-phrase-faded { margin-top: 6px; }
-          .hero-center p { font-size: 14px; margin-top: 12px; }
-          .login-form-side { padding: 32px 20px 36px; }
-          .form-heading { font-size: 24px; }
-          .form-sub { font-size: 14px; margin-bottom: 26px; }
+          .login-hero { padding: 36px 20px 24px; }
+          .login-form-side { padding: 0 20px 32px; }
+          .form-heading { font-size: 25px; }
+          .form-sub { font-size: 14px; margin-bottom: 22px; }
         }
       `}</style>
 
