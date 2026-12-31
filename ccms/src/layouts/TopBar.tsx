@@ -450,7 +450,7 @@ export function TopBar() {
         )}
 
         {/* Right actions */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 10, flex: (isMobile && mobileSearchOpen) ? 1 : undefined, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 10, flex: (isMobile && mobileSearchOpen) ? 1 : undefined, flexShrink: isMobile && !mobileSearchOpen ? 0 : 1, minWidth: 0 }}>
 
           {/* Search — collapses to an icon on mobile, expands to a full-width input */}
           {isMobile && !mobileSearchOpen && (
