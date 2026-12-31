@@ -50,6 +50,9 @@
     --dm-chart-tick: #6B7280;       /* axis labels */
     --dm-chart-grid: #E5E7EB;       /* grid lines */
 
+    --form-preview-bg: #FAFBFE;       /* panel behind the preview on a form page */
+    --form-preview-border: #E8ECF9;
+
     /* ── Label colours, the same as on the Finance, Events and Members lists ── */
     /* Giving types */
     --cat-tithe-bg: #FEF6E5; --cat-tithe-fg: #8A6418; --cat-tithe-dot: #C8964A;
@@ -126,6 +129,9 @@
     --dm-chart-tick: #9CA3AF;       /* axis labels */
     --dm-chart-grid: rgba(255,255,255,0.08);  /* grid lines */
 
+    --form-preview-bg: rgba(255,255,255,0.03);
+    --form-preview-border: rgba(255,255,255,0.08);
+
     /* ── Label colours (the dots stay the same) ── */
     /* Giving types */
     --cat-tithe-bg: rgba(200,150,74,0.2); --cat-tithe-fg: #F0C987;
@@ -172,6 +178,25 @@
 }
 
 /* ── Print: hide the page. The gift receipt makes itself visible ───────────── */
+
+/* Form pages: the form on the left and its preview on the right, stacked on a phone. */
+.form-with-preview { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.form-preview { position: sticky; top: 24px; }
+.form-methods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+/* Jumping to a field with an error must not leave it behind the save bar. */
+main:has(.form-save-bar) { scroll-padding-bottom: 110px; }
+.form-quiet-btn:hover { background: var(--dm-bg-muted) !important; }
+
+@media (max-width: 960px) {
+  .form-with-preview { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .form-preview { position: static; }
+}
+@media (max-width: 600px) {
+  .form-methods { grid-template-columns: repeat(2, 1fr); }
+  .form-pair { grid-template-columns: minmax(0, 1fr); }
+}
 
 @media print {
   html, body {

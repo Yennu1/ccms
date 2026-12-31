@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMoney } from '../../contexts/CurrencyContext'
 import { GivingMonthCard, GivingMonthToggle } from '../../components/GivingMonth'
+import { FormSaveBar } from '../../components/FormSaveBar'
 import {
   checkGivingMonth, closedMonthMessage, formatMonth, givingMonthColumns, givingMonthFields, isMonthClosed,
 } from '../../lib/givingMonth'
@@ -277,7 +278,6 @@ export function RecordGivingPage() {
         .method-pill:hover { opacity: 0.85; }
         .network-pill:hover { opacity: 0.85; }
         .member-result:hover { background: var(--dm-bg-muted) !important; }
-        .rg-action-btn:hover { background: var(--dm-bg-muted) !important; }
         .mode-tab:hover { color: #374151 !important; }
       `}</style>
 
@@ -303,7 +303,7 @@ export function RecordGivingPage() {
       </div>
 
       {/* Mode Toggle */}
-      <div style={{ background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)', borderRadius: 12, padding: '12px 16px', marginBottom: 20, display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)', borderRadius: 12, padding: '12px 16px', marginBottom: 20, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
         <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12.5, color: '#6B7280', fontWeight: 500, flexShrink: 0 }}>
           Recording for:
         </span>
@@ -320,7 +320,7 @@ export function RecordGivingPage() {
                 className="mode-tab"
                 onClick={() => setValue('is_collective', value)}
                 style={{
-                  height: 30, padding: '0 14px', borderRadius: 6, border: 'none', cursor: 'pointer',
+                  height: 30, padding: '0 14px', borderRadius: 6, border: 'none', cursor: 'pointer', whiteSpace: 'nowrap',
                   background: active ? 'var(--dm-bg-card)' : 'transparent',
                   boxShadow: active ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
                   fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
@@ -343,7 +343,7 @@ export function RecordGivingPage() {
       </div>
 
       <form onSubmit={handleSubmit(data => save(data, false))}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 20, alignItems: 'start' }}>
+        <div className="form-with-preview">
 
           {/* ── Left column ── */}
           <div>
@@ -505,7 +505,7 @@ export function RecordGivingPage() {
               {!isCollective && (
                 <>
                   <label style={{ ...fieldLabel, marginTop: 20 }}>Payment Method</label>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                  <div className="form-methods">
                     {(['cash', 'momo', 'bank_transfer', 'cheque'] as const).map(m => (
                       <button
                         key={m}
@@ -586,7 +586,7 @@ export function RecordGivingPage() {
             {/* Section 3: Branch, Event & Date */}
             <div style={card}>
               <div style={sectionLabel}>Event &amp; Date</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div className="form-pair">
                 <div style={{ gridColumn: '1 / -1' }}>
                   <label style={fieldLabel}>Branch</label>
                   <select className="rg-select" {...register('branch_id')} style={{ ...inputBase, padding: '0 12px', cursor: 'pointer' } as React.CSSProperties}>
@@ -657,7 +657,7 @@ export function RecordGivingPage() {
           </div>
 
           {/* ── Right: Preview card ── */}
-          <div style={{ position: 'sticky', top: 24 }}>
+          <div className="form-preview">
             <div style={{ background: '#FAFBFE', border: '0.5px solid #E8ECF9', borderRadius: 12, padding: 20 }}>
               <div style={sectionLabel}>Preview</div>
 
@@ -739,38 +739,13 @@ export function RecordGivingPage() {
           </div>
         </div>
 
-        {/* Sticky Save Bar */}
-        <div style={{ position: 'fixed', bottom: 0, left: 220, right: 0, background: 'var(--dm-bg-card)', borderTop: '0.5px solid var(--dm-border)', padding: '12px 32px', display: 'flex', alignItems: 'center', gap: 12, zIndex: 100 }}>
-          <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: '#9CA3AF', flex: 1 }}>
-            {Object.keys(errors).length > 0 ? 'Please fix errors before saving' : 'Ready to save'}
-          </span>
-          <button
-            type="button"
-            className="rg-action-btn"
-            onClick={() => navigate('/donations')}
-            style={{ height: 36, padding: '0 16px', borderRadius: 8, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: 'var(--dm-text-body)', cursor: 'pointer', transition: 'background 0.12s' }}
-          >
-            Discard
-          </button>
-          <button
-            type="button"
-            className="rg-action-btn"
-            disabled={submitting}
-            onClick={handleSubmit(data => save(data, true))}
-            style={{ height: 36, padding: '0 16px', borderRadius: 8, border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: 'var(--dm-text-body)', cursor: submitting ? 'not-allowed' : 'pointer', transition: 'background 0.12s' }}
-          >
-            Save and add another
-          </button>
-          <button
-            type="submit"
-            disabled={submitting}
-            style={{ height: 36, padding: '0 20px', borderRadius: 8, border: 'none', background: submitting ? '#A5B4FC' : '#4F6BED', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: '#fff', cursor: submitting ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}
-          >
-            {submitting ? 'Saving…' : isCollective ? 'Save Offering' : 'Save Giving'}
-          </button>
-        </div>
-
-        <div style={{ height: 64 }} />
+        <FormSaveBar
+          message={Object.keys(errors).length > 0 ? 'Please fix errors before saving' : 'Ready to save'}
+          saveLabel={isCollective ? 'Save Offering' : 'Save Giving'}
+          submitting={submitting}
+          onDiscard={() => navigate('/donations')}
+          onSaveAnother={handleSubmit(data => save(data, true))}
+        />
       </form>
     </>
   )

@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
+import { FormSaveBar } from '../../components/FormSaveBar'
 import { useAuth } from '../../contexts/AuthContext'
 import { MemberAvatar } from '../../components/MemberAvatar'
 
@@ -74,15 +75,6 @@ function BackArrowIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none" style={{ flexShrink: 0 }}>
       <path d="M11 4L6 9l5 5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-function SpinnerIcon() {
-  return (
-    <svg className="edit-spinner" width="14" height="14" viewBox="0 0 14 14" fill="none" style={{ flexShrink: 0 }}>
-      <circle cx="7" cy="7" r="5" stroke="rgba(255,255,255,0.3)" strokeWidth="1.75" />
-      <path d="M7 2a5 5 0 0 1 5 5" stroke="white" strokeWidth="1.75" strokeLinecap="round" />
     </svg>
   )
 }
@@ -457,7 +449,6 @@ export function MemberEditPage() {
           box-shadow: 0 0 0 3px rgba(239,68,68,0.1) !important;
         }
         .back-btn:hover { background: var(--dm-bg-muted) !important; }
-        .discard-btn:hover { background: var(--dm-bg-muted) !important; }
         @media (max-width: 768px) { .form-grid { grid-template-columns: 1fr !important; } }
       `}</style>
 
@@ -802,60 +793,12 @@ export function MemberEditPage() {
           )}
         </div>
 
-        {/* Spacer so content isn't hidden behind fixed bar */}
-        <div style={{ height: 80 }} />
-
-        {/* ── Sticky Action Bar ── */}
-        <div style={{
-          position: 'fixed', bottom: 0, left: 220, right: 0,
-          background: 'var(--dm-bg-card)', borderTop: '0.5px solid var(--dm-border)',
-          padding: '12px 24px',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          zIndex: 10,
-        }}>
-          <span style={{
-            fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-            fontSize: 12, color: 'var(--dm-text-muted)',
-          }}>
-            Auto-saved as draft · {autoSaveText}
-          </span>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button
-              type="button"
-              className="discard-btn"
-              onClick={() => navigate(`/members/${id}`)}
-              style={{
-                height: 38, padding: '0 16px', borderRadius: 8,
-                border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)',
-                cursor: 'pointer',
-                fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                fontWeight: 500, fontSize: 13, color: 'var(--dm-text-body)',
-                transition: 'background 0.1s',
-              }}
-            >
-              Discard
-            </button>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              style={{
-                height: 38, padding: '0 20px', borderRadius: 8,
-                border: 'none',
-                background: submitting ? '#818CF8' : '#4F6BED',
-                cursor: submitting ? 'not-allowed' : 'pointer',
-                fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                fontWeight: 500, fontSize: 13, color: '#fff',
-                display: 'flex', alignItems: 'center', gap: 8,
-                transition: 'background 0.15s',
-              }}
-            >
-              {submitting && <SpinnerIcon />}
-              {submitting ? 'Saving…' : 'Save Changes'}
-            </button>
-          </div>
-        </div>
+        <FormSaveBar
+          message={`Auto-saved as draft · ${autoSaveText}`}
+          saveLabel="Save Changes"
+          submitting={submitting}
+          onDiscard={() => navigate(`/members/${id}`)}
+        />
       </form>
     </>
   )

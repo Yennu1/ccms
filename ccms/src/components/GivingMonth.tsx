@@ -60,7 +60,7 @@ export function GivingMonthCard({
       <div id="giving-month-title" style={{ fontFamily: FONT, fontWeight: 600, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--dm-text-muted)', marginBottom: 14 }}>
         Giving for another month
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+      <div className="form-pair">
         <div>
           <label htmlFor="credit-month" style={labelStyle}>Month it is for</label>
           <MonthPicker receivedDate={receivedDate} value={month} invalid={!!monthError} onChange={onMonthChange} />

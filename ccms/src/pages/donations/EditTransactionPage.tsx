@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMoney } from '../../contexts/CurrencyContext'
+import { FormSaveBar } from '../../components/FormSaveBar'
 import { useFinancePin } from '../../contexts/FinancePinContext'
 import { GivingMonthCard, GivingMonthToggle } from '../../components/GivingMonth'
 import {
@@ -279,7 +280,6 @@ export function EditTransactionPage() {
         .cat-pill:hover { opacity: 0.8; }
         .method-pill:hover { opacity: 0.85; }
         .member-result:hover { background: var(--dm-bg-muted) !important; }
-        .et-action-btn:hover { background: var(--dm-bg-muted) !important; }
       `}</style>
 
       {/* Page Header */}
@@ -316,7 +316,7 @@ export function EditTransactionPage() {
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 20, alignItems: 'start' }}>
+        <div className="form-with-preview">
 
           {/* ── Left ── */}
           <div>
@@ -522,7 +522,7 @@ export function EditTransactionPage() {
               {errors.amount && <div style={{ ...errorStyle, marginBottom: 16 }}>{errors.amount.message}</div>}
 
               <label style={fieldLabel}>Payment Method</label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+              <div className="form-methods">
                 {(['cash', 'momo', 'bank_transfer', 'cheque'] as const).map(m => (
                   <button
                     key={m}
@@ -547,7 +547,7 @@ export function EditTransactionPage() {
             {/* Branch, Event & Date */}
             <div style={card}>
               <div style={sectionLabel}>Event &amp; Date</div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+              <div className="form-pair">
                 <div style={{ gridColumn: '1 / -1' }}>
                   <label style={fieldLabel}>Branch</label>
                   <select
@@ -650,7 +650,7 @@ export function EditTransactionPage() {
           </div>
 
           {/* ── Right: preview ── */}
-          <div style={{ position: 'sticky', top: 24 }}>
+          <div className="form-preview">
             <div style={{
               background: '#FAFBFE', border: '0.5px solid #E8ECF9',
               borderRadius: 12, padding: 20,
@@ -728,50 +728,12 @@ export function EditTransactionPage() {
           </div>
         </div>
 
-        {/* Sticky Save Bar */}
-        <div style={{
-          position: 'fixed', bottom: 0, left: 220, right: 0,
-          background: 'var(--dm-bg-card)', borderTop: '0.5px solid var(--dm-border)',
-          padding: '12px 32px',
-          display: 'flex', alignItems: 'center', gap: 12,
-          zIndex: 100,
-        }}>
-          <span style={{
-            fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-            fontSize: 12, color: '#9CA3AF', flex: 1,
-          }}>
-            {Object.keys(errors).length > 0 ? 'Please fix errors before saving' : 'Ready to update'}
-          </span>
-          <button
-            type="button"
-            className="et-action-btn"
-            onClick={() => navigate(`/donations/${id}`)}
-            style={{
-              height: 36, padding: '0 16px', borderRadius: 8,
-              border: '0.5px solid var(--dm-border)', background: 'var(--dm-bg-card)',
-              fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-              fontWeight: 600, fontSize: 13, color: 'var(--dm-text-body)', cursor: 'pointer',
-              transition: 'background 0.12s',
-            }}
-          >
-            Discard
-          </button>
-          <button
-            type="submit"
-            disabled={submitting}
-            style={{
-              height: 36, padding: '0 20px', borderRadius: 8,
-              border: 'none', background: submitting ? '#A5B4FC' : '#4F6BED',
-              fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-              fontWeight: 600, fontSize: 13, color: '#fff',
-              cursor: submitting ? 'not-allowed' : 'pointer',
-            }}
-          >
-            {submitting ? 'Saving…' : 'Save Changes'}
-          </button>
-        </div>
-
-        <div style={{ height: 64 }} />
+        <FormSaveBar
+          message={Object.keys(errors).length > 0 ? 'Please fix errors before saving' : 'Ready to update'}
+          saveLabel="Save Changes"
+          submitting={submitting}
+          onDiscard={() => navigate(`/donations/${id}`)}
+        />
       </form>
     </>
   )
