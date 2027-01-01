@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  LineChart, Line, Bar, ComposedChart,
+  Line, Bar, ComposedChart,
   PieChart, Pie, Cell,
   XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer,
@@ -10,6 +10,8 @@ import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSidebar } from '../../contexts/SidebarContext'
 import { useMoney } from '../../contexts/CurrencyContext'
+import { GivingTrendChart } from '../../components/GivingTrendChart'
+import type { MonthlyGiving } from '../../components/GivingTrendChart'
 
 function useElementWidth(ref: React.RefObject<HTMLDivElement | null>): number {
   const [width, setWidth] = React.useState(0)
@@ -27,7 +29,6 @@ function useElementWidth(ref: React.RefObject<HTMLDivElement | null>): number {
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface Branch { id: string; name: string }
-interface MonthlyGiving { month: string; total: number }
 interface MemberGrowth { month: string; new_members: number; cumulative: number }
 interface CatBreakdown { category: string; total: number }
 interface BranchComp { branch_id: string; branch_name: string; member_count: number; monthly_giving: number }
@@ -91,12 +92,6 @@ function delta(curr: number, prev: number) {
 }
 function now() { return new Date() }
 
-function roundUpToNiceNumber(value: number): number {
-  if (value <= 0) return 5000
-  const step = value < 50000 ? 5000 : value < 200000 ? 10000 : 50000
-  return Math.ceil(value / step) * step
-}
-
 // ─── Subcomponents ────────────────────────────────────────────────────────────
 
 function Skeleton({ h = 160, r = 8 }: { h?: number; r?: number }) {
@@ -122,21 +117,10 @@ function KpiCard({ label, value, sub, delta: d }: {
   )
 }
 
-function GivingTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ value: number }>; label?: string }) {
-  const { formatMoney } = useMoney()
-  if (!active || !payload?.length) return null
-  return (
-    <div style={{ background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)', borderRadius: 8, padding: '10px 14px', boxShadow: '0 4px 12px rgba(0,0,0,0.08)' }}>
-      <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11, color: 'var(--dm-text-secondary)', marginBottom: 3 }}>{monthLabel(label ?? '')}</div>
-      <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, color: 'var(--dm-text-ink)', fontWeight: 600 }}>{formatMoney(payload[0]?.value ?? 0)}</div>
-    </div>
-  )
-}
-
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function DashboardPage() {
-  const { formatMoney, formatMoneyAxis, formatMoneyWhole } = useMoney()
+  const { formatMoney, formatMoneyWhole } = useMoney()
   const { user } = useAuth()
   const { isMobile, isTablet } = useSidebar()
   const navigate = useNavigate()
@@ -176,8 +160,6 @@ export function DashboardPage() {
 
   // Charts
   const [givingTrend, setGivingTrend] = useState<MonthlyGiving[]>([])
-  const [givingPeriod, setGivingPeriod] = useState<'3M' | '6M' | '12M' | 'YTD' | 'CUSTOM'>('12M')
-  const [customMonth, setCustomMonth] = useState<string>('')
   const [memberGrowth, setMemberGrowth] = useState<MemberGrowth[]>([])
   const [catBreakdown, setCatBreakdown] = useState<CatBreakdown[]>([])
   const [branchComp, setBranchComp] = useState<BranchComp[]>([])
@@ -194,9 +176,7 @@ export function DashboardPage() {
   // This Sunday
   const [sundayEvent, setSundayEvent] = useState<{ name: string; starts_at: string } | null>(null)
 
-  const givingTrendRef = React.useRef<HTMLDivElement>(null)
   const memberGrowthRef = React.useRef<HTMLDivElement>(null)
-  const givingTrendWidth = useElementWidth(givingTrendRef) - 40
   const memberGrowthWidth = useElementWidth(memberGrowthRef) - 40
   const branchId = selectedBranch || null
 
@@ -286,7 +266,8 @@ export function DashboardPage() {
 
     const run = async () => {
       const [giv, mg, cat, bc] = await Promise.all([
-        supabase.rpc('get_monthly_giving', { p_org_id: orgId, p_branch_id: bId, p_months: 12 }),
+        // One more than the chart draws, so that its first month has one before it to compare with
+        supabase.rpc('get_monthly_giving', { p_org_id: orgId, p_branch_id: bId, p_months: 13 }),
         supabase.rpc('get_monthly_member_growth', { p_org_id: orgId, p_branch_id: bId, p_months: 12 }),
         supabase.rpc('get_category_breakdown', { p_org_id: orgId, p_branch_id: bId, p_start: startOfMonth, p_end: endOfMonth }),
         !bId ? supabase.rpc('get_branch_comparison', { p_org_id: orgId, p_start: startOfMonth, p_end: endOfMonth }) : Promise.resolve({ data: [] }),
@@ -364,31 +345,6 @@ export function DashboardPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.org_id, selectedBranch])
 
-  // Filtered giving trend by period
-  const filteredGiving = (() => {
-    if (givingPeriod === 'CUSTOM') {
-      return customMonth ? givingTrend.filter(d => d.month === customMonth) : []
-    }
-    if (givingPeriod === 'YTD') {
-      const yr = today.getFullYear().toString()
-      return givingTrend.filter(d => d.month.startsWith(yr))
-    }
-    const months = givingPeriod === '3M' ? 3 : givingPeriod === '6M' ? 6 : 12
-    return givingTrend.slice(-months)
-  })()
-  const givingMax = Math.max(...filteredGiving.map(d => d.total), 0)
-  const givingCeiling = roundUpToNiceNumber(givingMax)
-  const givingTicks = [0, givingCeiling / 4, givingCeiling / 2, (givingCeiling * 3) / 4, givingCeiling]
-
-const givingTotal = filteredGiving.reduce((s, d) => s + Number(d.total), 0)
-const givingPeriodLabel = givingPeriod === 'CUSTOM'
-  ? (customMonth ? monthLabel(customMonth) : 'select a month')
-  : givingPeriod === 'YTD' ? 'year to date' : `${givingPeriod.replace('M', '-month')} total`
-  // CUSTOM before a month is picked is not "no data" — it is "nothing selected yet".
-  const givingAwaitingMonth = filteredGiving.length === 0 && givingPeriod === 'CUSTOM' && !customMonth
-  // Period is genuinely empty: every zero-filled row is 0 (vacuously true when there are no rows).
-  const givingIsEmpty = !givingAwaitingMonth && filteredGiving.every(d => Number(d.total) === 0)
-
   // Donut data
   const donutTotal = catBreakdown.reduce((s, c) => s + Number(c.total), 0)
 
@@ -408,7 +364,6 @@ const givingPeriodLabel = givingPeriod === 'CUSTOM'
       <style>{`
         @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.45} }
         .dash-select:focus { border-color: #4F6BED !important; outline: none; }
-        .period-btn:hover { background: var(--dm-bg-muted) !important; }
         .qr-card:hover { border-color: var(--dm-border-strong) !important; }
       `}</style>
 
@@ -463,38 +418,10 @@ const givingPeriodLabel = givingPeriod === 'CUSTOM'
       <div style={{ display: 'grid', gridTemplateColumns: (isMobile || isTablet) ? '1fr' : '3fr 1fr', gap: 16, marginBottom: 16 }}>
 
         {/* Giving Trend */}
-        <div ref={givingTrendRef} style={{ background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border-soft)', borderRadius: 12, padding: '18px 20px' }}>
-          <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', alignItems: isMobile ? 'flex-start' : 'center', justifyContent: 'space-between', gap: isMobile ? 10 : 0, marginBottom: 14 }}>
-            <div>
-              <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 14, color: 'var(--dm-text-ink)' }}>Giving Trend</div>
-              <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, color: 'var(--dm-text-muted)', marginTop: 2 }}>{formatMoney(givingTotal)} · {givingPeriodLabel}</div>
-              <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11.5, color: 'var(--dm-text-muted)', marginTop: 2 }}>By the month each gift is for</div>
-            </div>
-            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-              {(['3M', '6M', '12M', 'YTD', 'CUSTOM'] as const).map(p => (
-                <button key={p} className="period-btn" onClick={() => { setGivingPeriod(p); if (p === 'CUSTOM' && !customMonth && givingTrend.length > 0) setCustomMonth(givingTrend[givingTrend.length - 1].month) }} style={{ height: 28, padding: '0 10px', borderRadius: 6, border: `1px solid ${givingPeriod === p ? '#4F6BED' : 'var(--dm-border)'}`, background: givingPeriod === p ? 'var(--dm-bg-tint)' : 'var(--dm-bg-card)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 11.5, color: givingPeriod === p ? '#4F6BED' : 'var(--dm-text-secondary)', cursor: 'pointer' }}>{p === 'CUSTOM' ? 'Custom' : p}</button>
-              ))}
-              {givingPeriod === 'CUSTOM' && (
-                <select className="dash-select" value={customMonth} onChange={e => setCustomMonth(e.target.value)} style={{ height: 28, borderRadius: 6, border: '0.5px solid var(--dm-border)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11.5, color: 'var(--dm-text-body)', background: 'var(--dm-bg-card)', padding: '0 8px', cursor: 'pointer' }}>
-                  <option value="">Select month…</option>
-                  {givingTrend.map(d => <option key={d.month} value={d.month}>{monthLabel(d.month)}</option>)}
-                </select>
-              )}
-            </div>
-          </div>
-          {loadingCharts || givingTrendWidth <= 0 ? <Skeleton h={200} /> : givingAwaitingMonth ? (
-            <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-muted)' }}>Select a month to view</div>
-          ) : givingIsEmpty ? (
-            <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-muted)' }}>No giving recorded for this timeframe.</div>
-          ) : (
-            <LineChart width={givingTrendWidth} height={200} data={filteredGiving} margin={{ top: 4, right: 8, bottom: 4, left: 8 }}>
-              <CartesianGrid stroke="var(--dm-chart-grid)" strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="month" tickFormatter={monthLabel} tick={{ fontSize: 10, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} />
-              <YAxis domain={[0, givingCeiling]} ticks={givingTicks} tickFormatter={(v: number) => formatMoneyAxis(v)} tick={{ fontSize: 10, fill: 'var(--dm-chart-tick)' }} axisLine={false} tickLine={false} width={48} />
-              <Tooltip content={<GivingTooltip />} />
-              <Line type="monotone" dataKey="total" stroke="#4F6BED" strokeWidth={2} dot={givingPeriod === 'CUSTOM' ? { r: 4, fill: '#4F6BED' } : false} activeDot={{ r: 4, fill: '#4F6BED' }} isAnimationActive={false} />
-            </LineChart>
-          )}
+        <div style={{ background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border-soft)', borderRadius: 12, padding: '18px 20px' }}>
+          {givingTrend.length === 0
+            ? (loadingCharts ? <Skeleton h={320} /> : <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-muted)' }}>Couldn&apos;t load the giving trend.</div>)
+            : <GivingTrendChart months={givingTrend} updating={loadingCharts} />}
         </div>
 
         {/* Donut */}

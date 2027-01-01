@@ -179,6 +179,9 @@
 
 /* ── Print: hide the page. The gift receipt makes itself visible ───────────── */
 
+.trend-chart { outline: none; border-radius: 8px; }
+.trend-chart:focus-visible { box-shadow: 0 0 0 2px #4F6BED; }
+
 .activity-row:hover { background: var(--dm-bg-subtle); }
 
 /* Sidebar sections with pages beneath them */
