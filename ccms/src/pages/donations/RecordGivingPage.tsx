@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
+import { MemberAvatar } from '../../components/MemberAvatar'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMoney } from '../../contexts/CurrencyContext'
 import { GivingMonthCard, GivingMonthToggle } from '../../components/GivingMonth'
@@ -387,13 +388,7 @@ export function RecordGivingPage() {
                     <label style={fieldLabel}>Member</label>
                     {selectedMember ? (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, height: 38, padding: '0 10px', border: '1.5px solid #4F6BED', borderRadius: 8, background: '#EEF1FE' }}>
-                        {selectedMember.photo_url ? (
-                          <img src={selectedMember.photo_url} alt="" style={{ width: 24, height: 24, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
-                        ) : (
-                          <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#4F6BED', color: '#fff', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 700, fontSize: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                            {selectedMember.first_name[0]}{selectedMember.last_name[0]}
-                          </div>
-                        )}
+                        <MemberAvatar firstName={selectedMember.first_name} lastName={selectedMember.last_name} photoUrl={selectedMember.photo_url} size={24} />
                         <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: '#1B2352', flex: 1 }}>
                           {selectedMember.first_name} {selectedMember.last_name}
                         </span>
@@ -433,13 +428,7 @@ export function RecordGivingPage() {
                                 onMouseDown={() => { setValue('member_id', m.id); setMemberSearch(''); setMemberDropdownOpen(false) }}
                                 style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', cursor: 'pointer', background: 'var(--dm-bg-card)' }}
                               >
-                                {m.photo_url ? (
-                                  <img src={m.photo_url} alt="" style={{ width: 28, height: 28, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
-                                ) : (
-                                  <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#E8ECF9', color: '#4F6BED', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 700, fontSize: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                                    {m.first_name[0]}{m.last_name[0]}
-                                  </div>
-                                )}
+                                <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={28} />
                                 <div>
                                   <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: '#111827' }}>{m.first_name} {m.last_name}</div>
                                   <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: '#9CA3AF' }}>{m.member_number}</div>

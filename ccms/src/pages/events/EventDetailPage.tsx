@@ -2,6 +2,7 @@
 import { useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
+import { MemberAvatar } from '../../components/MemberAvatar'
 import { useMoney } from '../../contexts/CurrencyContext'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -35,7 +36,7 @@ interface TxRow {
   reference_number: string | null
   is_collective: boolean
   transaction_categories: { id: string; name: string } | null
-  member: { first_name: string; last_name: string; member_number: string | null } | null
+  member: { first_name: string; last_name: string; member_number: string | null; photo_url: string | null } | null
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -61,24 +62,7 @@ const CATEGORY_STYLES: Record<string, { bg: string; color: string; dot: string }
   special:      { bg: 'var(--cat-special-bg)',      color: 'var(--cat-special-fg)',      dot: 'var(--cat-special-dot)' },
 }
 
-const AVATAR_PALETTE = [
-  { bg: 'var(--avatar-1-bg)', color: 'var(--avatar-1-fg)' },
-  { bg: 'var(--avatar-2-bg)', color: 'var(--avatar-2-fg)' },
-  { bg: 'var(--avatar-3-bg)', color: 'var(--avatar-3-fg)' },
-  { bg: 'var(--avatar-4-bg)', color: 'var(--avatar-4-fg)' },
-  { bg: 'var(--avatar-5-bg)', color: 'var(--avatar-5-fg)' },
-  { bg: 'var(--avatar-6-bg)', color: 'var(--avatar-6-fg)' },
-  { bg: 'var(--avatar-7-bg)', color: 'var(--avatar-7-fg)' },
-  { bg: 'var(--avatar-8-bg)', color: 'var(--avatar-8-fg)' },
-]
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function getAvatarColor(first: string, last: string) {
-  let hash = 0
-  for (const c of (first + last).toLowerCase()) hash = c.charCodeAt(0) + ((hash << 5) - hash)
-  return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length]
-}
 
 function getEventTypeStyle(type: string | null) {
   return EVENT_TYPE_STYLES[type ?? ''] ?? { bg: 'var(--etype-funeral-bg)', color: 'var(--etype-funeral-fg)', dot: 'var(--etype-funeral-dot)', label: type ?? 'Event' }
@@ -130,16 +114,6 @@ function CollectiveAvatar({ size = 28 }: { size?: number }) {
   )
 }
 
-function MemberAvatar({ first, last, size = 32 }: { first: string; last: string; size?: number }) {
-  const initials = `${first[0] ?? ''}${last[0] ?? ''}`.toUpperCase()
-  const { bg, color } = getAvatarColor(first, last)
-  return (
-    <div style={{ width: size, height: size, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: size < 36 ? 11 : 14, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-      {initials}
-    </div>
-  )
-}
-
 // ─── Giving ────────────────────────────────────────────────────────────
 
 function EventGiving({ eventId }: { eventId: string }) {
@@ -150,7 +124,7 @@ function EventGiving({ eventId }: { eventId: string }) {
 
   useEffect(() => {
     supabase.from('transactions')
-      .select(`id, member_id, amount, payment_method, transaction_date, reference_number, is_collective, transaction_categories(id, name), member:members!transactions_member_id_fkey(first_name, last_name, member_number)`)
+      .select(`id, member_id, amount, payment_method, transaction_date, reference_number, is_collective, transaction_categories(id, name), member:members!transactions_member_id_fkey(first_name, last_name, member_number, photo_url)`)
       .eq('event_id', eventId)
       .eq('is_voided', false)
       .order('transaction_date', { ascending: false })
@@ -206,7 +180,7 @@ function EventGiving({ eventId }: { eventId: string }) {
                   onMouseEnter={e => (e.currentTarget.style.background = 'var(--dm-bg-surface)')} onMouseLeave={e => (e.currentTarget.style.background = 'var(--dm-bg-card)')}>
                   <td style={{ padding: '0 16px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                      {isCol ? <CollectiveAvatar size={28} /> : <MemberAvatar first={firstName} last={lastName || 'A'} size={28} />}
+                      {isCol ? <CollectiveAvatar size={28} /> : <MemberAvatar firstName={firstName} lastName={lastName || 'A'} photoUrl={tx.member?.photo_url} size={28} />}
                       <div>
                         <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: 'var(--dm-text-ink)' }}>
                           {isCol ? 'Collective Offering' : tx.member ? `${firstName} ${lastName}` : 'Anonymous'}

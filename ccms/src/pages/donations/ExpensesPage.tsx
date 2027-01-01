@@ -513,35 +513,6 @@ export function ExpensesPage() {
         />
       </div>
 
-      {/* Sub-tabs */}
-      <div style={{ display: 'flex', gap: 4, borderBottom: '0.5px solid #E5E7EB', marginBottom: 20 }}>
-        {[
-          { label: 'Transactions', active: false, onClick: () => navigate('/donations') },
-          { label: 'Pledges', active: false, onClick: () => navigate('/donations/pledges') },
-          { label: 'Expenses', active: true, onClick: () => {} },
-          { label: 'Activity', active: false, onClick: () => navigate('/donations/activity') },
-        ].map(tab => (
-          <button
-            key={tab.label}
-            onClick={tab.onClick}
-            style={{
-              padding: '10px 14px',
-              fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-              fontWeight: 600, fontSize: 13,
-              color: tab.active ? '#4F6BED' : '#6B7280',
-              borderBottom: tab.active ? '2px solid #4F6BED' : '2px solid transparent',
-              marginBottom: -1,
-              background: 'none', border: 'none',
-              cursor: 'pointer', transition: 'color 0.12s',
-            }}
-            onMouseEnter={e => { if (!tab.active) e.currentTarget.style.color = '#374151' }}
-            onMouseLeave={e => { if (!tab.active) e.currentTarget.style.color = '#6B7280' }}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
       {/* Filter Bar */}
       <div style={{
         display: isMobile ? 'flex' : 'grid',

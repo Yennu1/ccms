@@ -6,6 +6,7 @@ import { useSidebar } from '../contexts/SidebarContext'
 import { supabase } from '../lib/supabase'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { AlertsBell } from '../components/AlertsBell'
+import { MemberAvatar } from '../components/MemberAvatar'
 import { FinanceUnlocked } from '../components/FinanceUnlocked'
 
 // ─── Role labels (same as Sidebar) ────────────────────────────────────────────
@@ -35,6 +36,7 @@ interface MemberResult {
   first_name: string
   last_name: string
   member_number: string | null
+  photo_url: string | null
 }
 
 interface EventResult {
@@ -42,7 +44,7 @@ interface EventResult {
   name: string
 }
 
-function getBreadcrumbs(pathname: string): BreadcrumbSegment[] {
+function getBreadcrumbs(pathname: string, reportTab: string | null): BreadcrumbSegment[] {
   if (pathname === '/dashboard' || pathname === '/') {
     return [{ label: 'Dashboard', isLast: true }]
   }
@@ -151,7 +153,11 @@ function getBreadcrumbs(pathname: string): BreadcrumbSegment[] {
     return [{ label: 'Groups', isLast: true }]
   }
   if (pathname === '/reports') {
-    return [{ label: 'Reports', isLast: true }]
+    const report = reportTab === 'expense' ? 'Expense' : reportTab === 'members' || reportTab === 'groups' ? 'Others' : 'Income'
+    return [
+      { label: 'Reports', isLast: false },
+      { label: report, isLast: true },
+    ]
   }
   return [{ label: 'Centry CMS', isLast: true }]
 }
@@ -168,7 +174,7 @@ function getInitials(name: string) {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function TopBar() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const { user, signOut } = useAuth()
   const { openSettings, setActiveTab } = useSettings()
   const navigate = useNavigate()
@@ -295,7 +301,7 @@ export function TopBar() {
       const [mRes, eRes] = await Promise.all([
         supabase
           .from('members')
-          .select('id, first_name, last_name, member_number')
+          .select('id, first_name, last_name, member_number, photo_url')
           .eq('org_id', orgId)
           .or(`first_name.ilike.${like},last_name.ilike.${like},member_number.ilike.${like}`)
           .limit(5),
@@ -348,7 +354,7 @@ export function TopBar() {
     setMobileSearchOpen(false)
   }
 
-  const breadcrumbs = getBreadcrumbs(pathname)
+  const breadcrumbs = getBreadcrumbs(pathname, new URLSearchParams(search).get('tab'))
 
   return (
     <>
@@ -555,9 +561,8 @@ export function TopBar() {
                         onClick={() => goTo(`/members/${m.id}`)}
                         style={{
                           display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'flex-start',
-                          gap: 2,
+                          alignItems: 'center',
+                          gap: 10,
                           width: '100%',
                           textAlign: 'left',
                           background: 'none',
@@ -568,22 +573,25 @@ export function TopBar() {
                           transition: 'background 0.12s',
                         }}
                       >
-                        <span style={{
-                          fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                          fontSize: 13,
-                          color: 'hsl(var(--foreground))',
-                        }}>
-                          {m.first_name} {m.last_name}
-                        </span>
-                        {m.member_number && (
+                        <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={28} />
+                        <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                           <span style={{
-                            fontFamily: "'IBM Plex Mono', monospace",
-                            fontSize: 12,
-                            color: 'hsl(var(--muted-foreground))',
+                            fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
+                            fontSize: 13,
+                            color: 'hsl(var(--foreground))',
                           }}>
-                            {m.member_number}
+                            {m.first_name} {m.last_name}
                           </span>
-                        )}
+                          {m.member_number && (
+                            <span style={{
+                              fontFamily: "'IBM Plex Mono', monospace",
+                              fontSize: 12,
+                              color: 'hsl(var(--muted-foreground))',
+                            }}>
+                              {m.member_number}
+                            </span>
+                          )}
+                        </span>
                       </button>
                     ))}
                   </>

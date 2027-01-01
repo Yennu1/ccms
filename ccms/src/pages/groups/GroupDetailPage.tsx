@@ -16,7 +16,7 @@ interface Group {
   is_active: boolean; meeting_schedule: string | null; leader_id: string | null
   ministry_id: string | null
   ministries: { id: string; name: string } | null
-  leader: { id: string; first_name: string; last_name: string; member_number: string | null } | null
+  leader: { id: string; first_name: string; last_name: string; member_number: string | null; photo_url: string | null } | null
 }
 
 interface GroupMember {
@@ -24,7 +24,7 @@ interface GroupMember {
   member: { id: string; first_name: string; last_name: string; member_number: string | null; membership_status: string; photo_url: string | null } | null
 }
 
-interface MemberOption { id: string; first_name: string; last_name: string; member_number: string | null }
+interface MemberOption { id: string; first_name: string; last_name: string; member_number: string | null; photo_url: string | null }
 interface Ministry { id: string; name: string }
 interface GroupSchedule { id: string; group_id: string; meeting_day: string; meeting_time: string; meeting_venue: string | null }
 interface ScheduleEntry { localId: string; day: string; time: string; venue: string }
@@ -34,18 +34,6 @@ interface Meeting {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const AVATAR_PALETTE = [
-  { bg: '#E8ECF9', color: '#4F6BED' }, { bg: '#DCFCE7', color: '#15803D' },
-  { bg: '#FEF3C7', color: '#B45309' }, { bg: '#FCE7F3', color: '#BE185D' },
-  { bg: '#EEF2FF', color: '#4338CA' }, { bg: '#FFF7ED', color: '#C2410C' },
-  { bg: '#F0FDFA', color: '#0F766E' }, { bg: '#F5F3FF', color: '#7C3AED' },
-]
-function avatarColor(name: string) {
-  let h = 0
-  for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h)
-  return AVATAR_PALETTE[Math.abs(h) % AVATAR_PALETTE.length]
-}
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -96,7 +84,7 @@ function AddMemberModal({ group, existingMemberIds, orgId, onAdd, onClose }: {
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    supabase.from('members').select('id, first_name, last_name, member_number').eq('org_id', orgId).order('first_name')
+    supabase.from('members').select('id, first_name, last_name, member_number, photo_url').eq('org_id', orgId).order('first_name')
       .then(({ data }) => { if (data) setAllMembers(data as MemberOption[]); setLoading(false) })
   }, [orgId])
 
@@ -145,10 +133,9 @@ function AddMemberModal({ group, existingMemberIds, orgId, onAdd, onClose }: {
           ) : available.length === 0 ? (
             <div style={{ padding: '24px 0', textAlign: 'center', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: '#9CA3AF' }}>{query ? 'No members match your search' : 'All members are already in this group'}</div>
           ) : available.map(m => {
-            const { bg, color } = avatarColor(m.first_name + m.last_name)
             return (
               <button key={m.id} type="button" onClick={() => setSelectedId(m.id)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '10px 14px', background: m.id === selectedId ? '#EEF1FD' : 'none', border: 'none', cursor: 'pointer', borderBottom: '0.5px solid #F3F4F6', transition: 'background 0.1s' }} onMouseEnter={e => { if (m.id !== selectedId) e.currentTarget.style.background = '#F9FAFB' }} onMouseLeave={e => { if (m.id !== selectedId) e.currentTarget.style.background = 'none' }}>
-                <div style={{ width: 30, height: 30, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{m.first_name[0]}{m.last_name[0]}</div>
+                <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={30} />
                 <div style={{ textAlign: 'left' }}>
                   <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 13, color: '#111827' }}>{m.first_name} {m.last_name}</div>
                   {m.member_number && <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: '#9CA3AF' }}>{m.member_number}</div>}
@@ -454,10 +441,9 @@ function GroupSettingsTab({ group, ministries, members, canManage, onSaved, init
               <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)', borderRadius: 8, boxShadow: '0 4px 16px rgba(0,0,0,0.08)', zIndex: 100, maxHeight: 200, overflowY: 'auto', padding: '4px 0' }}>
                 {leaderId && <button type="button" onClick={() => { setLeaderId(''); setLeaderOpen(false) }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px', background: 'none', border: 'none', cursor: 'pointer', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: '#EF4444' }} onMouseEnter={e => (e.currentTarget.style.background = '#FEF2F2')} onMouseLeave={e => (e.currentTarget.style.background = 'none')}>Clear leader</button>}
                 {filteredMembers.map(m => {
-                  const { bg, color } = avatarColor(m.first_name + m.last_name)
                   return (
                     <button type="button" key={m.id} onClick={() => { setLeaderId(m.id); setLeaderOpen(false); setLeaderQuery('') }} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', background: m.id === leaderId ? '#F0F2FE' : 'none', border: 'none', cursor: 'pointer', padding: '8px 12px' }} onMouseEnter={e => (e.currentTarget.style.background = '#F9FAFB')} onMouseLeave={e => (e.currentTarget.style.background = m.id === leaderId ? '#F0F2FE' : 'none')}>
-                      <div style={{ width: 24, height: 24, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{m.first_name[0]}{m.last_name[0]}</div>
+                      <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={24} />
                       <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 13, color: '#111827' }}>{m.first_name} {m.last_name}</div>
                     </button>
                   )
@@ -553,7 +539,7 @@ export function GroupDetailPage() {
     if (!groupId) return
     const { data, error } = await supabase
       .from('groups')
-      .select('*, ministries(id, name), leader:members!groups_leader_id_fkey(id, first_name, last_name, member_number)')
+      .select('*, ministries(id, name), leader:members!groups_leader_id_fkey(id, first_name, last_name, member_number, photo_url)')
       .eq('id', groupId)
       .single()
     if (error || !data) { setNotFound(true); setLoading(false); return }
@@ -588,7 +574,7 @@ export function GroupDetailPage() {
 
   useEffect(() => {
     if (!user?.org_id) return
-    supabase.from('members').select('id, first_name, last_name, member_number').eq('org_id', user.org_id).order('first_name')
+    supabase.from('members').select('id, first_name, last_name, member_number, photo_url').eq('org_id', user.org_id).order('first_name')
       .then(({ data }) => { if (data) setMemberOptions(data as MemberOption[]) })
     supabase.from('ministries').select('id, name').eq('org_id', user.org_id).order('name')
       .then(({ data }) => { if (data) setMinistries(data as Ministry[]) })
@@ -733,7 +719,7 @@ export function GroupDetailPage() {
           )}
           {group.leader && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 6 }}>
-              {(() => { const { bg, color } = avatarColor(group.leader.first_name + group.leader.last_name); return <div style={{ width: 20, height: 20, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 8, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{group.leader.first_name[0]}{group.leader.last_name[0]}</div> })()}
+              <MemberAvatar firstName={group.leader.first_name} lastName={group.leader.last_name} photoUrl={group.leader.photo_url} size={20} />
               <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-body)' }}>{group.leader.first_name} {group.leader.last_name}</span>
               <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11, color: 'var(--dm-text-body)' }}>· Leader</span>
             </div>

@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { format } from 'date-fns'
 import { downloadLockedExcel, listRows } from '../../lib/lockedExcel'
 import { supabase } from '../../lib/supabase'
+import { MemberAvatar } from '../../components/MemberAvatar'
 import { useAuth } from '../../contexts/AuthContext'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -15,7 +16,7 @@ interface Ministry {
   is_org_wide: boolean; is_active: boolean; branch_id: string | null; leader_id: string | null
   ministry_type: 'standalone' | 'grouped'
   branches: { id: string; name: string } | null
-  leader: { id: string; first_name: string; last_name: string; member_number: string | null } | null
+  leader: { id: string; first_name: string; last_name: string; member_number: string | null; photo_url: string | null } | null
 }
 
 interface GroupSchedule { id: string; group_id: string; meeting_day: string; meeting_time: string; meeting_venue: string | null }
@@ -23,33 +24,21 @@ interface GroupSchedule { id: string; group_id: string; meeting_day: string; mee
 interface Group {
   id: string; name: string; description: string | null; is_active: boolean
   meeting_schedule: string | null; leader_id: string | null
-  leader: { id: string; first_name: string; last_name: string } | null
+  leader: { id: string; first_name: string; last_name: string; photo_url: string | null } | null
   _memberCount?: number
   _schedules?: GroupSchedule[]
 }
 
 interface MinistryMember {
   id: string; group_id?: string | null; role: string; joined_at: string | null; is_active: boolean
-  member: { id: string; first_name: string; last_name: string; member_number: string | null; membership_status: string } | null
+  member: { id: string; first_name: string; last_name: string; member_number: string | null; membership_status: string; photo_url: string | null } | null
   group?: { id: string; name: string } | null
 }
 
 interface Branch { id: string; name: string }
-interface MemberOption { id: string; first_name: string; last_name: string; member_number: string | null }
+interface MemberOption { id: string; first_name: string; last_name: string; member_number: string | null; photo_url: string | null }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const AVATAR_PALETTE = [
-  { bg: '#E8ECF9', color: '#4F6BED' }, { bg: '#DCFCE7', color: '#15803D' },
-  { bg: '#FEF3C7', color: '#B45309' }, { bg: '#FCE7F3', color: '#BE185D' },
-  { bg: '#EEF2FF', color: '#4338CA' }, { bg: '#FFF7ED', color: '#C2410C' },
-  { bg: '#F0FDFA', color: '#0F766E' }, { bg: '#F5F3FF', color: '#7C3AED' },
-]
-function avatarColor(name: string) {
-  let h = 0
-  for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h)
-  return AVATAR_PALETTE[Math.abs(h) % AVATAR_PALETTE.length]
-}
 
 function formatScheduleTime(t: string): string {
   const [hStr, mStr] = t.split(':')
@@ -70,11 +59,6 @@ function DownloadIcon() { return <svg width="13" height="13" viewBox="0 0 16 16"
 function ChevronDownIcon() { return <svg width="12" height="12" viewBox="0 0 12 12" fill="none" style={{ flexShrink: 0 }}><path d="M3 4.5L6 7.5L9 4.5" stroke="#9CA3AF" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg> }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
-
-function Avatar({ firstName, lastName, size = 32 }: { firstName: string; lastName: string; size?: number }) {
-  const { bg, color } = avatarColor(firstName + lastName)
-  return <div style={{ width: size, height: size, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: size * 0.34, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{firstName[0]?.toUpperCase()}{lastName[0]?.toUpperCase()}</div>
-}
 
 function StatCard({ label, value, sub, accent }: { label: string; value: string | number; sub?: string; accent: string }) {
   return (
@@ -100,7 +84,7 @@ function MinistryAddMemberModal({ ministryId, ministryName, existingMemberIds, o
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    supabase.from('members').select('id, first_name, last_name, member_number').eq('org_id', orgId).order('first_name')
+    supabase.from('members').select('id, first_name, last_name, member_number, photo_url').eq('org_id', orgId).order('first_name')
       .then(({ data }) => { if (data) setAllMembers(data as MemberOption[]); setLoading(false) })
   }, [orgId])
 
@@ -147,10 +131,9 @@ function MinistryAddMemberModal({ ministryId, ministryName, existingMemberIds, o
           ) : available.length === 0 ? (
             <div style={{ padding: '24px 0', textAlign: 'center', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: '#9CA3AF' }}>{query ? 'No members match your search' : 'All members are already in this ministry'}</div>
           ) : available.map(m => {
-            const { bg, color } = avatarColor(m.first_name + m.last_name)
             return (
               <button key={m.id} type="button" onClick={() => setSelectedId(m.id)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '10px 14px', background: m.id === selectedId ? '#EEF1FD' : 'none', border: 'none', cursor: 'pointer', borderBottom: '0.5px solid #F3F4F6', transition: 'background 0.1s' }} onMouseEnter={e => { if (m.id !== selectedId) e.currentTarget.style.background = '#F9FAFB' }} onMouseLeave={e => { if (m.id !== selectedId) e.currentTarget.style.background = 'none' }}>
-                <div style={{ width: 30, height: 30, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{m.first_name[0]}{m.last_name[0]}</div>
+                <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={30} />
                 <div style={{ textAlign: 'left' }}>
                   <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 13, color: '#111827' }}>{m.first_name} {m.last_name}</div>
                   {m.member_number && <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: '#9CA3AF' }}>{m.member_number}</div>}
@@ -196,7 +179,7 @@ function MinistryImportMembersModal({ ministryId, ministryName, existingMemberId
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
-    supabase.from('members').select('id, first_name, last_name, member_number').eq('org_id', orgId).order('first_name')
+    supabase.from('members').select('id, first_name, last_name, member_number, photo_url').eq('org_id', orgId).order('first_name')
       .then(({ data }) => { if (data) setAllMembers(data as MemberOption[]); setLoading(false) })
   }, [orgId])
 
@@ -264,14 +247,13 @@ function MinistryImportMembersModal({ ministryId, ministryName, existingMemberId
           ) : available.length === 0 ? (
             <div style={{ padding: '24px 0', textAlign: 'center', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: '#9CA3AF' }}>{query ? 'No members match your search' : 'All members are already in this ministry'}</div>
           ) : available.map(m => {
-            const { bg, color } = avatarColor(m.first_name + m.last_name)
             const checked = selectedIds.has(m.id)
             return (
               <button key={m.id} type="button" onClick={() => toggle(m.id)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '10px 14px', background: checked ? '#EEF1FD' : 'none', border: 'none', cursor: 'pointer', borderBottom: '0.5px solid #F3F4F6', transition: 'background 0.1s' }} onMouseEnter={e => { if (!checked) e.currentTarget.style.background = '#F9FAFB' }} onMouseLeave={e => { if (!checked) e.currentTarget.style.background = 'none' }}>
                 <div style={{ width: 16, height: 16, borderRadius: 4, border: `1.5px solid ${checked ? '#4F6BED' : '#D1D5DB'}`, background: checked ? '#4F6BED' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'background 0.1s, border-color 0.1s' }}>
                   {checked && <svg width="9" height="9" viewBox="0 0 9 9" fill="none"><path d="M1.5 4.5l2 2 4-4" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>}
                 </div>
-                <div style={{ width: 30, height: 30, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{m.first_name[0]}{m.last_name[0]}</div>
+                <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={30} />
                 <div style={{ textAlign: 'left' }}>
                   <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 13, color: '#111827' }}>{m.first_name} {m.last_name}</div>
                   {m.member_number && <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: '#9CA3AF' }}>{m.member_number}</div>}
@@ -321,7 +303,7 @@ function MinistryGroupImportModal({ ministryId, ministryName, orgId, onAdd, onCl
   useEffect(() => {
     Promise.all([
       supabase.from('groups').select('id, name').eq('ministry_id', ministryId).order('name'),
-      supabase.from('members').select('id, first_name, last_name, member_number').eq('org_id', orgId).order('first_name'),
+      supabase.from('members').select('id, first_name, last_name, member_number, photo_url').eq('org_id', orgId).order('first_name'),
     ]).then(([{ data: grpData }, { data: memData }]) => {
       if (grpData) setGroups(grpData as { id: string; name: string }[])
       if (memData) setAllMembers(memData as MemberOption[])
@@ -427,14 +409,13 @@ function MinistryGroupImportModal({ ministryId, ministryName, orgId, onAdd, onCl
               ) : available.length === 0 ? (
                 <div style={{ padding: '24px 0', textAlign: 'center', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: '#9CA3AF' }}>{query ? 'No members match your search' : 'All members are already in this group'}</div>
               ) : available.map(m => {
-                const { bg, color } = avatarColor(m.first_name + m.last_name)
                 const checked = selectedIds.has(m.id)
                 return (
                   <button key={m.id} type="button" onClick={() => toggle(m.id)} style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '10px 14px', background: checked ? '#EEF1FD' : 'none', border: 'none', cursor: 'pointer', borderBottom: '0.5px solid #F3F4F6', transition: 'background 0.1s' }} onMouseEnter={e => { if (!checked) e.currentTarget.style.background = '#F9FAFB' }} onMouseLeave={e => { if (!checked) e.currentTarget.style.background = 'none' }}>
                     <div style={{ width: 16, height: 16, borderRadius: 4, border: `1.5px solid ${checked ? '#4F6BED' : '#D1D5DB'}`, background: checked ? '#4F6BED' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'background 0.1s, border-color 0.1s' }}>
                       {checked && <svg width="9" height="9" viewBox="0 0 9 9" fill="none"><path d="M1.5 4.5l2 2 4-4" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>}
                     </div>
-                    <div style={{ width: 30, height: 30, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{m.first_name[0]}{m.last_name[0]}</div>
+                    <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={30} />
                     <div style={{ textAlign: 'left' }}>
                       <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 13, color: '#111827' }}>{m.first_name} {m.last_name}</div>
                       {m.member_number && <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: '#9CA3AF' }}>{m.member_number}</div>}
@@ -571,10 +552,9 @@ function SettingsTab({ ministry, branches, members, onSaved, canManage }: {
               <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)', borderRadius: 8, boxShadow: '0 4px 16px rgba(0,0,0,0.08)', zIndex: 100, maxHeight: 200, overflowY: 'auto', padding: '4px 0' }}>
                 {leaderId && <button type="button" onClick={() => { setLeaderId(''); setLeaderOpen(false) }} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 12px', background: 'none', border: 'none', cursor: 'pointer', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: '#EF4444' }} onMouseEnter={e => (e.currentTarget.style.background = '#FEF2F2')} onMouseLeave={e => (e.currentTarget.style.background = 'none')}>Clear leader</button>}
                 {filteredMembers.map(m => {
-                  const { bg, color } = avatarColor(m.first_name + m.last_name)
                   return (
                     <button type="button" key={m.id} onClick={() => { setLeaderId(m.id); setLeaderOpen(false); setLeaderQuery('') }} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', background: m.id === leaderId ? '#F0F2FE' : 'none', border: 'none', cursor: 'pointer', padding: '8px 12px' }} onMouseEnter={e => (e.currentTarget.style.background = '#F9FAFB')} onMouseLeave={e => (e.currentTarget.style.background = m.id === leaderId ? '#F0F2FE' : 'none')}>
-                      <div style={{ width: 24, height: 24, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{m.first_name[0]}{m.last_name[0]}</div>
+                      <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={24} />
                       <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 13, color: '#111827' }}>{m.first_name} {m.last_name}</div>
                     </button>
                   )
@@ -649,7 +629,7 @@ export function MinistryDetailPage() {
     if (!ministryId) return
     const { data, error } = await supabase
       .from('ministries')
-      .select('*, branches(id, name), leader:members!ministries_leader_id_fkey(id, first_name, last_name, member_number)')
+      .select('*, branches(id, name), leader:members!ministries_leader_id_fkey(id, first_name, last_name, member_number, photo_url)')
       .eq('id', ministryId)
       .single()
     if (error || !data) { setNotFound(true); setLoading(false); return }
@@ -661,7 +641,7 @@ export function MinistryDetailPage() {
     if (!ministryId) return
     const { data } = await supabase
       .from('groups')
-      .select('id, name, description, is_active, meeting_schedule, leader_id, leader:members!groups_leader_id_fkey(id, first_name, last_name)')
+      .select('id, name, description, is_active, meeting_schedule, leader_id, leader:members!groups_leader_id_fkey(id, first_name, last_name, photo_url)')
       .eq('ministry_id', ministryId)
       .order('name')
     const groupList = (data ?? []) as unknown as Group[]
@@ -686,7 +666,7 @@ export function MinistryDetailPage() {
     if (ministry?.ministry_type === 'standalone') {
       const { data } = await supabase
         .from('ministry_memberships')
-        .select('id, role, joined_at, is_active, member:members!ministry_memberships_member_id_fkey(id, first_name, last_name, member_number, membership_status)')
+        .select('id, role, joined_at, is_active, member:members!ministry_memberships_member_id_fkey(id, first_name, last_name, member_number, membership_status, photo_url)')
         .eq('ministry_id', ministryId)
         .eq('is_active', true)
         .order('joined_at', { ascending: false })
@@ -699,7 +679,7 @@ export function MinistryDetailPage() {
     if (groupIds.length === 0) { setAllMembers([]); return }
     const { data } = await supabase
       .from('group_memberships')
-      .select('id, group_id, role, joined_at, is_active, member:members!group_memberships_member_id_fkey(id, first_name, last_name, member_number, membership_status), group:groups!group_memberships_group_id_fkey(id, name)')
+      .select('id, group_id, role, joined_at, is_active, member:members!group_memberships_member_id_fkey(id, first_name, last_name, member_number, membership_status, photo_url), group:groups!group_memberships_group_id_fkey(id, name)')
       .in('group_id', groupIds)
       .eq('is_active', true)
       .order('joined_at', { ascending: false })
@@ -719,7 +699,7 @@ export function MinistryDetailPage() {
   useEffect(() => {
     if (!user?.org_id) return
     supabase.from('branches').select('id, name').eq('org_id', user.org_id).order('name').then(({ data }) => { if (data) setBranches(data as Branch[]) })
-    supabase.from('members').select('id, first_name, last_name, member_number').eq('org_id', user.org_id).order('first_name').then(({ data }) => { if (data) setMemberOptions(data as MemberOption[]) })
+    supabase.from('members').select('id, first_name, last_name, member_number, photo_url').eq('org_id', user.org_id).order('first_name').then(({ data }) => { if (data) setMemberOptions(data as MemberOption[]) })
   }, [user?.org_id])
 
   const handleExportMembers = () => {
@@ -885,7 +865,7 @@ export function MinistryDetailPage() {
                     </div>
                     {group.leader && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
-                        <Avatar firstName={group.leader.first_name} lastName={group.leader.last_name} size={24} />
+                        <MemberAvatar firstName={group.leader.first_name} lastName={group.leader.last_name} photoUrl={group.leader.photo_url} size={24} />
                         <span style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-body)' }}>{group.leader.first_name} {group.leader.last_name}</span>
                       </div>
                     )}
@@ -933,7 +913,7 @@ export function MinistryDetailPage() {
                     <td style={{ padding: '0 18px' }}>
                       {m.member && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <Avatar firstName={m.member.first_name} lastName={m.member.last_name} size={32} />
+                          <MemberAvatar firstName={m.member.first_name} lastName={m.member.last_name} photoUrl={m.member.photo_url} size={32} />
                           <div>
                             <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 13, color: '#111827' }}>{m.member.first_name} {m.member.last_name}</div>
                             {m.member.member_number && <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: '#9CA3AF' }}>{m.member.member_number}</div>}

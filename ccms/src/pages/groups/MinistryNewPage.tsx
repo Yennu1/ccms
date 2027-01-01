@@ -2,30 +2,15 @@
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
+import { MemberAvatar } from '../../components/MemberAvatar'
 import { useAuth } from '../../contexts/AuthContext'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 interface Branch { id: string; name: string }
-interface MemberOption { id: string; first_name: string; last_name: string; member_number: string | null }
+interface MemberOption { id: string; first_name: string; last_name: string; member_number: string | null; photo_url: string | null }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const AVATAR_PALETTE = [
-  { bg: 'var(--avatar-1-bg)', color: 'var(--avatar-1-fg)' },
-  { bg: 'var(--avatar-2-bg)', color: 'var(--avatar-2-fg)' },
-  { bg: 'var(--avatar-3-bg)', color: 'var(--avatar-3-fg)' },
-  { bg: 'var(--avatar-4-bg)', color: 'var(--avatar-4-fg)' },
-  { bg: 'var(--avatar-5-bg)', color: 'var(--avatar-5-fg)' },
-  { bg: 'var(--avatar-6-bg)', color: 'var(--avatar-6-fg)' },
-  { bg: 'var(--avatar-7-bg)', color: 'var(--avatar-7-fg)' },
-  { bg: 'var(--avatar-8-bg)', color: 'var(--avatar-8-fg)' },
-]
-function avatarColor(name: string) {
-  let h = 0
-  for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h)
-  return AVATAR_PALETTE[Math.abs(h) % AVATAR_PALETTE.length]
-}
 
 const DRAFT_KEY = 'ccms_ministry_draft'
 
@@ -77,7 +62,7 @@ export function MinistryNewPage() {
 
   useEffect(() => {
     if (!user?.org_id) return
-    supabase.from('members').select('id, first_name, last_name, member_number').eq('org_id', user.org_id).order('first_name')
+    supabase.from('members').select('id, first_name, last_name, member_number, photo_url').eq('org_id', user.org_id).order('first_name')
       .then(({ data }) => { if (data) setMembers(data as MemberOption[]); setLoadingMembers(false) })
   }, [user?.org_id])
 
@@ -273,14 +258,11 @@ export function MinistryNewPage() {
                       {filteredMembers.length === 0 ? (
                         <div style={{ padding: '10px 12px', fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-muted)' }}>No members found</div>
                       ) : filteredMembers.map(m => {
-                        const { bg, color } = avatarColor(m.first_name + m.last_name)
                         return (
                           <button type="button" key={m.id} onClick={() => { setLeaderId(m.id); setLeaderDropdownOpen(false); setLeaderQuery('') }}
                             style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', background: m.id === leaderId ? 'var(--avatar-1-bg)' : 'none', border: 'none', cursor: 'pointer', padding: '8px 12px' }}
                             onMouseEnter={e => (e.currentTarget.style.background = 'var(--dm-bg-surface)')} onMouseLeave={e => (e.currentTarget.style.background = m.id === leaderId ? 'var(--avatar-1-bg)' : 'none')}>
-                            <div style={{ width: 26, height: 26, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                              {m.first_name[0]}{m.last_name[0]}
-                            </div>
+                            <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={26} />
                             <div>
                               <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 13, color: 'var(--dm-text-ink)' }}>{m.first_name} {m.last_name}</div>
                               {m.member_number && <div style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: 'var(--dm-text-muted)' }}>{m.member_number}</div>}

@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ActivityList } from '../../components/ActivityList'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ActivityList, ActivityTable } from '../../components/ActivityList'
 import { useAuth } from '../../contexts/AuthContext'
 import { ACTIVITY_COLUMNS } from '../../lib/financeActivity'
 import type { ActivityRow, FinanceAction } from '../../lib/financeActivity'
@@ -8,6 +7,14 @@ import { supabase } from '../../lib/supabase'
 
 const FONT = "'IBM Plex Sans', system-ui, sans-serif"
 const PAGE = 25
+
+// Seven columns need this much room. Anything narrower gets the stacked list.
+const WIDE = '(min-width: 1200px)'
+function onWidthChange(changed: () => void) {
+  const query = window.matchMedia(WIDE)
+  query.addEventListener('change', changed)
+  return () => query.removeEventListener('change', changed)
+}
 
 const FILTERS: { label: string; action: FinanceAction | null }[] = [
   { label: 'All', action: null },
@@ -18,7 +25,7 @@ const FILTERS: { label: string; action: FinanceAction | null }[] = [
 
 export function ActivityPage() {
   const { user } = useAuth()
-  const navigate = useNavigate()
+  const wide = useSyncExternalStore(onWidthChange, () => window.matchMedia(WIDE).matches)
   const [filter, setFilter] = useState<FinanceAction | null>(null)
   const [rows, setRows] = useState<ActivityRow[]>([])
   const [hasMore, setHasMore] = useState(false)
@@ -49,30 +56,11 @@ export function ActivityPage() {
   return (
     <>
       <div style={{ marginBottom: 20 }}>
-        <h1 style={{ margin: 0, fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 700, fontSize: 22, letterSpacing: '-0.015em', color: 'var(--dm-text-ink)' }}>Finance</h1>
+        <h1 style={{ margin: 0, fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 700, fontSize: 22, letterSpacing: '-0.015em', color: 'var(--dm-text-ink)' }}>Activity</h1>
         <div style={{ marginTop: 4, fontFamily: FONT, fontSize: 13, color: 'var(--dm-text-secondary)' }}>Who changed giving and expenses. Nobody can change this list.</div>
       </div>
 
-      <div style={{ display: 'flex', gap: 4, borderBottom: '0.5px solid var(--dm-border)', marginBottom: 20, overflowX: 'auto' }}>
-        {[
-          { label: 'Transactions', path: '/donations' },
-          { label: 'Pledges', path: '/donations/pledges' },
-          { label: 'Expenses', path: '/donations/expenses' },
-          { label: 'Activity', path: null },
-        ].map(tab => (
-          <button
-            key={tab.label}
-            type="button"
-            aria-current={tab.path ? undefined : 'page'}
-            onClick={() => { if (tab.path) navigate(tab.path) }}
-            style={{ padding: '10px 14px', border: 'none', borderBottom: `2px solid ${tab.path ? 'transparent' : '#4F6BED'}`, background: 'none', fontFamily: FONT, fontWeight: 600, fontSize: 13, color: tab.path ? '#6B7280' : '#4F6BED', cursor: 'pointer' }}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      <div role="group" aria-label="Show" style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+      <div role="group" aria-label="Show" style={{ display: 'inline-flex', background: 'var(--dm-bg-card)', border: '0.5px solid var(--dm-border)', borderRadius: 10, padding: 3, gap: 2, marginBottom: 16 }}>
         {FILTERS.map(f => {
           const on = f.action === filter
           return (
@@ -81,7 +69,7 @@ export function ActivityPage() {
               type="button"
               aria-pressed={on}
               onClick={() => { if (!on) { setStatus('loading'); setFilter(f.action) } }}
-              style={{ height: 32, padding: '0 14px', borderRadius: 999, fontFamily: FONT, fontWeight: 600, fontSize: 12.5, cursor: 'pointer', border: `0.5px solid ${on ? '#4F6BED' : 'var(--dm-border)'}`, background: on ? '#4F6BED' : 'var(--dm-bg-card)', color: on ? '#fff' : 'var(--dm-text-body)' }}
+              style={{ height: 32, padding: '0 14px', borderRadius: 7, border: 'none', fontFamily: FONT, fontWeight: on ? 600 : 500, fontSize: 13, cursor: 'pointer', background: on ? 'var(--dm-bg-muted)' : 'none', color: on ? 'var(--dm-text-ink)' : 'var(--dm-text-secondary)' }}
             >
               {f.label}
             </button>
@@ -98,6 +86,7 @@ export function ActivityPage() {
             </div>
           )
           : rows.length === 0 ? <div style={message}>Nothing here yet. Edits, voids and corrections show up as they happen.</div>
+          : wide ? <ActivityTable rows={rows} />
           : <ActivityList rows={rows} showEntry />}
       </div>
 

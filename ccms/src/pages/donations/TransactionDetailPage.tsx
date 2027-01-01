@@ -2,6 +2,7 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
+import { MemberAvatar } from '../../components/MemberAvatar'
 import { useAuth } from '../../contexts/AuthContext'
 import { CorrectEntryDialog } from '../../components/CorrectEntryDialog'
 import { VoidEntryDialog, VoidStamp } from '../../components/VoidEntryDialog'
@@ -36,7 +37,7 @@ interface TxDetail {
   void_reason: string | null
   corrects_id: string | null
   transaction_categories: { id: string; name: string } | null
-  member: { id: string; first_name: string; last_name: string; member_number: string; phone: string | null } | null
+  member: { id: string; first_name: string; last_name: string; member_number: string; phone: string | null; photo_url: string | null } | null
   branches: { id: string; name: string } | null
   events: { id: string; name: string; starts_at: string } | null
   recorder: { id: string; full_name: string } | null
@@ -59,25 +60,7 @@ const METHOD_LABELS: Record<string, string> = {
   cash: 'Cash', momo: 'Mobile Money', bank_transfer: 'Bank Transfer', bank: 'Bank Transfer', cheque: 'Cheque',
 }
 
-const AVATAR_PALETTE = [
-  { bg: 'var(--avatar-1-bg)', color: 'var(--avatar-1-fg)' },
-  { bg: 'var(--avatar-2-bg)', color: 'var(--avatar-2-fg)' },
-  { bg: 'var(--avatar-3-bg)', color: 'var(--avatar-3-fg)' },
-  { bg: 'var(--avatar-4-bg)', color: 'var(--avatar-4-fg)' },
-  { bg: 'var(--avatar-5-bg)', color: 'var(--avatar-5-fg)' },
-  { bg: 'var(--avatar-6-bg)', color: 'var(--avatar-6-fg)' },
-  { bg: 'var(--avatar-7-bg)', color: 'var(--avatar-7-fg)' },
-  { bg: 'var(--avatar-8-bg)', color: 'var(--avatar-8-fg)' },
-]
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function getAvatarColor(firstName: string, lastName: string) {
-  const str = (firstName + lastName).toLowerCase()
-  let hash = 0
-  for (let i = 0; i < str.length; i++) hash = str.charCodeAt(i) + ((hash << 5) - hash)
-  return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length]
-}
 
 function formatDate(dateStr: string) {
   try {
@@ -156,7 +139,7 @@ export function TransactionDetailPage() {
           notes, branch_id, member_id, category_id, event_id, created_at,
           is_voided, voided_at, voided_by_name, voided_by_role, void_reason, corrects_id,
           transaction_categories(id, name),
-          member:members!transactions_member_id_fkey(id, first_name, last_name, member_number, phone),
+          member:members!transactions_member_id_fkey(id, first_name, last_name, member_number, photo_url, phone),
           branches(id, name),
           events(id, name, starts_at),
           recorder:profiles!transactions_recorded_by_fkey(id, full_name)
@@ -341,8 +324,6 @@ export function TransactionDetailPage() {
   const cat     = CAT_STYLE[catKey] ?? CAT_STYLE.offering
   const firstName = tx.member?.first_name ?? 'Anonymous'
   const lastName  = tx.member?.last_name ?? ''
-  const { bg: avBg, color: avColor } = getAvatarColor(firstName, lastName)
-  const initials = `${firstName[0] ?? 'A'}${lastName[0] ?? ''}`.toUpperCase()
   const isCorrection = !!tx.corrects_id
   const isClosed = isMonthClosed(tx.transaction_date)
   const hasReceipt = !tx.is_voided && !isCorrection && amountNow > 0
@@ -607,15 +588,7 @@ export function TransactionDetailPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {tx.member ? (
                     <>
-                      <div style={{
-                        width: 22, height: 22, borderRadius: '50%',
-                        background: avBg, color: avColor,
-                        fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                        fontWeight: 700, fontSize: 9,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      }}>
-                        {initials}
-                      </div>
+                      <MemberAvatar firstName={firstName} lastName={lastName} photoUrl={tx.member.photo_url} size={22} />
                       <span style={rowValue}>{firstName} {lastName}</span>
                       <span style={{ fontFamily: "'IBM Plex Mono', monospace", fontSize: 11, color: 'var(--dm-text-muted)' }}>
                         {tx.member.member_number}
@@ -818,16 +791,7 @@ export function TransactionDetailPage() {
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-                <div style={{
-                  width: 44, height: 44, borderRadius: '50%',
-                  background: avBg, color: avColor,
-                  fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                  fontWeight: 700, fontSize: 16,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  flexShrink: 0,
-                }}>
-                  {initials}
-                </div>
+                <MemberAvatar firstName={firstName} lastName={lastName} photoUrl={tx.member.photo_url} size={44} />
                 <div>
                   <div style={{
                     fontFamily: "'IBM Plex Sans', system-ui, sans-serif",

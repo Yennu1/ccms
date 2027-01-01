@@ -7,6 +7,7 @@ import {
   ResponsiveContainer, Legend,
 } from 'recharts'
 import { supabase } from '../../lib/supabase'
+import { MemberAvatar } from '../../components/MemberAvatar'
 import { fetchAll } from '../../lib/fetchAll'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSidebar } from '../../contexts/SidebarContext'
@@ -35,7 +36,11 @@ const GROUP_TABS: Record<ReportGroup, ReportTab[]> = {
   income: ['giving', 'offerings'], expense: ['expense'], others: ['members', 'groups'],
 }
 const TAB_LABEL: Partial<Record<ReportTab, string>> = { offerings: 'Personal offerings' }
-const GROUP_LABEL: Record<ReportGroup, string> = { income: 'Income', expense: 'Expense', others: 'Others' }
+const GROUP_TITLE: Record<ReportGroup, [string, string]> = {
+  income:  ['Income report', 'Giving and personal offerings'],
+  expense: ['Expense report', 'What the church has spent'],
+  others:  ['Other reports', 'Member growth and groups'],
+}
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December']
@@ -69,6 +74,7 @@ interface TopGiver {
   member_id: string; first_name: string; last_name: string
   member_number: string; branch_name: string
   total_given: number; gift_count: number; last_gift_date: string
+  photo_url?: string | null
 }
 interface GivingByBranch { branch_id: string; branch_name: string; total: number }
 
@@ -77,11 +83,11 @@ interface GenderBreakdown { gender: string; cnt: number }
 interface AgeBreakdown { age_group: string; cnt: number }
 interface NewMember {
   id: string; first_name: string; last_name: string; member_number: string
-  branch_name: string | null; created_at: string; in_group: boolean
+  branch_name: string | null; created_at: string; in_group: boolean; photo_url: string | null
 }
 interface BirthdayMember {
   id: string; first_name: string; last_name: string; member_number: string
-  branch_name: string | null; date_of_birth: string
+  branch_name: string | null; date_of_birth: string; photo_url: string | null
 }
 
 interface GroupRow {
@@ -93,15 +99,6 @@ interface GroupRow {
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const GENDER_COLORS = ['#4F6BED', '#EC4899']
-const AP = [
-  { bg: 'var(--avatar-1-bg)', color: 'var(--avatar-1-fg)' },
-  { bg: 'var(--avatar-2-bg)', color: 'var(--avatar-2-fg)' },
-  { bg: 'var(--avatar-3-bg)', color: 'var(--avatar-3-fg)' },
-  { bg: 'var(--avatar-4-bg)', color: 'var(--avatar-4-fg)' },
-  { bg: 'var(--avatar-5-bg)', color: 'var(--avatar-5-fg)' },
-  { bg: 'var(--avatar-6-bg)', color: 'var(--avatar-6-fg)' },
-]
-
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function monthLabel(m: string) {
@@ -119,10 +116,6 @@ function monthFullLabel(m: string) {
 function monthYearLabel(m: string) {
   if (!m) return ''
   return `${monthFullLabel(m)} ${m.split('-')[0]}`
-}
-function avatarPalette(s: string) {
-  let h = 0; for (let i = 0; i < s.length; i++) h = s.charCodeAt(i) + ((h << 5) - h)
-  return AP[Math.abs(h) % AP.length]
 }
 function periodStart(months: number): string {
   const d = new Date()
@@ -155,15 +148,6 @@ function StatCard({ label, value, sub, accent }: { label: string; value: string 
       <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 700, fontSize: 26, letterSpacing: '-0.02em', color: 'var(--dm-text-ink)', lineHeight: 1.1 }}>{value}</div>
       {sub && <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11.5, color: 'var(--dm-text-muted)', marginTop: 4 }}>{sub}</div>}
       <div style={{ position: 'absolute', top: 16, right: 16, width: 8, height: 8, borderRadius: '50%', background: accent }} />
-    </div>
-  )
-}
-
-function Avatar({ firstName, lastName, size = 32 }: { firstName: string; lastName: string; size?: number }) {
-  const { bg, color } = avatarPalette(firstName + lastName)
-  return (
-    <div style={{ width: size, height: size, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: size * 0.34, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-      {firstName[0]?.toUpperCase()}{lastName[0]?.toUpperCase()}
     </div>
   )
 }
@@ -253,14 +237,8 @@ export function ReportsPage() {
   const activeTab = visibleReportTabs.includes(rawTab) ? rawTab : 'giving'
   function setTab(t: ReportTab) { setSearchParams({ tab: t }) }
 
-  // Top-level group (Income / Expense / Others) derived from the active sub-tab.
+  // Which of the sidebar's three reports this is, from the active sub-tab.
   const activeGroup = TAB_GROUP[activeTab]
-  const visibleGroups: ReportGroup[] = (['income', 'expense', 'others'] as ReportGroup[])
-    .filter(g => GROUP_TABS[g].some(t => visibleReportTabs.includes(t)))
-  function setGroup(g: ReportGroup) {
-    const first = GROUP_TABS[g].find(t => visibleReportTabs.includes(t))
-    if (first) setTab(first)
-  }
 
   // Shared
   const [branches, setBranches] = useState<Branch[]>([])
@@ -355,7 +333,13 @@ export function ReportsPage() {
         supabase.rpc('get_top_givers', { p_org_id: orgId, p_branch_id: bId, p_start: start, p_end: end, p_limit: 10 }),
       ])
       setGivingByBranch((byBranch.data ?? []) as GivingByBranch[])
-      setTopGivers((top.data ?? []) as TopGiver[])
+      const givers = (top.data ?? []) as TopGiver[]
+      // The top givers list comes from the database without photos, so they are looked up after it.
+      const photos = givers.length > 0
+        ? await supabase.from('members').select('id, photo_url').in('id', givers.map(g => g.member_id))
+        : { data: [] }
+      const photoOf = new Map((photos.data ?? []).map(m => [m.id, m.photo_url]))
+      setTopGivers(givers.map(g => ({ ...g, photo_url: photoOf.get(g.member_id) })))
     } finally {
       setLoadingGiving(false)
     }
@@ -456,35 +440,35 @@ export function ReportsPage() {
       const growthQ = supabase.rpc('get_monthly_member_growth', { p_org_id: orgId, p_branch_id: bId, p_months: 12 })
       const genderQ = supabase.rpc('get_gender_breakdown', { p_org_id: orgId, p_branch_id: bId })
       const ageQ = supabase.rpc('get_age_breakdown', { p_org_id: orgId, p_branch_id: bId })
-      let newQ = supabase.from('members').select('id, first_name, last_name, member_number, created_at, branches(id, name), group_memberships(id)').eq('org_id', orgId).gte('created_at', ninetyDaysAgo).order('created_at', { ascending: false }).limit(50)
+      let newQ = supabase.from('members').select('id, first_name, last_name, member_number, photo_url, created_at, branches(id, name), group_memberships(id)').eq('org_id', orgId).gte('created_at', ninetyDaysAgo).order('created_at', { ascending: false }).limit(50)
       if (bId) newQ = newQ.eq('branch_id', bId) as typeof newQ
-      let bdQ = supabase.from('members').select('id, first_name, last_name, member_number, date_of_birth, branches(id, name)').eq('org_id', orgId).eq('membership_status', 'active').not('date_of_birth', 'is', null)
+      let bdQ = supabase.from('members').select('id, first_name, last_name, member_number, photo_url, date_of_birth, branches(id, name)').eq('org_id', orgId).eq('membership_status', 'active').not('date_of_birth', 'is', null)
       if (bId) bdQ = bdQ.eq('branch_id', bId) as typeof bdQ
       const [growth, gender, age, newM, bd] = await Promise.all([growthQ, genderQ, ageQ, newQ, bdQ])
       setMemberGrowth((growth.data ?? []) as MemberGrowth[])
       setGenderBreakdown((gender.data ?? []) as GenderBreakdown[])
       setAgeBreakdown((age.data ?? []) as AgeBreakdown[])
       const nm = ((newM.data ?? []) as unknown as Array<{
-        id: string; first_name: string; last_name: string; member_number: string; created_at: string
+        id: string; first_name: string; last_name: string; member_number: string; created_at: string; photo_url: string | null
         branches: { id: string; name: string } | null
         group_memberships: { id: string }[]
       }>).map(m => ({
         id: m.id, first_name: m.first_name, last_name: m.last_name,
-        member_number: m.member_number, created_at: m.created_at,
+        member_number: m.member_number, created_at: m.created_at, photo_url: m.photo_url,
         branch_name: m.branches?.name ?? null,
         in_group: (m.group_memberships?.length ?? 0) > 0,
       }))
       setNewMembers(nm)
       const currentMonth = new Date().getMonth()
       const bdData = ((bd.data ?? []) as unknown as Array<{
-        id: string; first_name: string; last_name: string; member_number: string
+        id: string; first_name: string; last_name: string; member_number: string; photo_url: string | null
         date_of_birth: string; branches: { id: string; name: string } | null
       }>)
         .filter(m => new Date(m.date_of_birth).getMonth() === currentMonth)
         .sort((a, b) => new Date(a.date_of_birth).getDate() - new Date(b.date_of_birth).getDate())
       setBirthdays(bdData.map(m => ({
         id: m.id, first_name: m.first_name, last_name: m.last_name,
-        member_number: m.member_number, date_of_birth: m.date_of_birth,
+        member_number: m.member_number, date_of_birth: m.date_of_birth, photo_url: m.photo_url,
         branch_name: m.branches?.name ?? null,
       })))
     } finally {
@@ -746,10 +730,10 @@ export function ReportsPage() {
       <div style={{ display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: isMobile ? 'stretch' : 'flex-start', gap: isMobile ? 12 : 0, marginBottom: 24 }}>
         <div>
           <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 20, color: 'var(--dm-text-ink)', letterSpacing: '-0.02em' }}>
-            Reports
+            {GROUP_TITLE[activeGroup][0]}
           </div>
           <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 13, color: 'var(--dm-text-muted)', marginTop: 3 }}>
-            Giving, expenses, member growth, and group analytics
+            {GROUP_TITLE[activeGroup][1]}
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -834,27 +818,6 @@ export function ReportsPage() {
             </select>
           )}
         </div>
-      </div>
-
-      {/* Top-level group navigation: Income / Expense / Others */}
-      <div style={{ display: 'flex', gap: 2, borderBottom: '0.5px solid var(--dm-border-soft)', marginBottom: GROUP_TABS[activeGroup].length > 1 ? 14 : 28 }}>
-        {visibleGroups.map(g => (
-          <button
-            key={g}
-            onClick={() => setGroup(g)}
-            style={{
-              height: 38, padding: '0 16px', border: 'none', background: 'none',
-              fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: activeGroup === g ? 600 : 400,
-              fontSize: 13.5, cursor: 'pointer', color: activeGroup === g ? '#4F6BED' : '#6B7280',
-              borderBottom: activeGroup === g ? '2px solid #4F6BED' : '2px solid transparent',
-              marginBottom: -1, transition: 'color 0.1s',
-            }}
-            onMouseEnter={e => { if (activeGroup !== g) e.currentTarget.style.color = 'var(--dm-text-body)' }}
-            onMouseLeave={e => { if (activeGroup !== g) e.currentTarget.style.color = 'var(--dm-text-secondary)' }}
-          >
-            {GROUP_LABEL[g]}
-          </button>
-        ))}
       </div>
 
       {/* Sub-tab navigation — only when the active group has more than one sub-tab (Others) */}
@@ -1044,7 +1007,7 @@ export function ReportsPage() {
                         <td style={{ ...td, color: 'var(--dm-text-muted)', fontFamily: "'IBM Plex Mono', monospace", fontSize: 12, width: 32 }}>{i + 1}</td>
                         <td style={td}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <Avatar firstName={g.first_name} lastName={g.last_name} size={28} />
+                            <MemberAvatar firstName={g.first_name} lastName={g.last_name} photoUrl={g.photo_url} size={28} />
                             <div>
                               <div
                                 onClick={() => navigate(`/members/${g.member_id}`)}
@@ -1315,7 +1278,7 @@ export function ReportsPage() {
                       >
                         <td style={td}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <Avatar firstName={m.first_name} lastName={m.last_name} size={28} />
+                            <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={28} />
                             <div>
                               <div style={{ cursor: 'pointer', fontWeight: 500, color: 'var(--dm-text-ink)' }}
                                 onClick={() => navigate(`/members/${m.id}`)}
@@ -1364,7 +1327,7 @@ export function ReportsPage() {
                       >
                         <td style={td}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            <Avatar firstName={m.first_name} lastName={m.last_name} size={28} />
+                            <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={28} />
                             <div>
                               <div style={{ cursor: 'pointer', fontWeight: 500, color: 'var(--dm-text-ink)' }}
                                 onClick={() => navigate(`/members/${m.id}`)}

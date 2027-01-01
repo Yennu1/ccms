@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
+import { MemberAvatar } from '../../components/MemberAvatar'
 import { useAuth } from '../../contexts/AuthContext'
 import { useMoney } from '../../contexts/CurrencyContext'
 
@@ -22,7 +23,7 @@ type FormValues = z.infer<typeof pledgeSchema>
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-interface DbMember   { id: string; first_name: string; last_name: string; member_number: string }
+interface DbMember   { id: string; first_name: string; last_name: string; member_number: string; photo_url: string | null }
 interface DbCategory { id: string; name: string }
 
 // ─── Main Component ───────────────────────────────────────────────────────────
@@ -68,7 +69,7 @@ export function EditPledgePage() {
           .eq('id', id)
           .single(),
         supabase.from('members')
-          .select('id, first_name, last_name, member_number')
+          .select('id, first_name, last_name, member_number, photo_url')
           .eq('org_id', user.org_id)
           .eq('membership_status', 'active')
           .order('first_name'),
@@ -218,16 +219,7 @@ export function EditPledgePage() {
                 border: '1.5px solid #4F6BED', borderRadius: 8,
                 background: '#EEF1FE',
               }}>
-                <div style={{
-                  width: 24, height: 24, borderRadius: '50%',
-                  background: '#4F6BED', color: '#fff',
-                  fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                  fontWeight: 700, fontSize: 10,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  flexShrink: 0,
-                }}>
-                  {selectedMember.first_name[0]}{selectedMember.last_name[0]}
-                </div>
+                <MemberAvatar firstName={selectedMember.first_name} lastName={selectedMember.last_name} photoUrl={selectedMember.photo_url} size={24} />
                 <span style={{
                   fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
                   fontWeight: 600, fontSize: 13, color: '#1B2352', flex: 1,
@@ -283,16 +275,7 @@ export function EditPledgePage() {
                           padding: '10px 12px', cursor: 'pointer', background: 'var(--dm-bg-card)',
                         }}
                       >
-                        <div style={{
-                          width: 28, height: 28, borderRadius: '50%',
-                          background: '#E8ECF9', color: '#4F6BED',
-                          fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                          fontWeight: 700, fontSize: 10,
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          flexShrink: 0,
-                        }}>
-                          {m.first_name[0]}{m.last_name[0]}
-                        </div>
+                        <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={28} />
                         <div>
                           <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: '#111827' }}>
                             {m.first_name} {m.last_name}

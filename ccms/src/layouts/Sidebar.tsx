@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useSidebar } from '../contexts/SidebarContext'
 import { useSettings } from '../contexts/SettingsContext'
 import { supabase } from '../lib/supabase'
+import { SidebarSection, type SidebarPage } from './SidebarSection'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -99,6 +100,20 @@ const NAV_VISIBILITY: Record<string, string[]> = {
   group_leader: ['/groups', '/settings'],
 }
 
+// Pages listed beneath a section. Finance itself opens Transactions, and Reports opens Income.
+const SECTION_PAGES: Record<string, SidebarPage[]> = {
+  '/donations': [
+    { label: 'Expenses', path: '/donations/expenses' },
+    { label: 'Pledges', path: '/donations/pledges' },
+    { label: 'Activity', path: '/donations/activity' },
+  ],
+  '/reports': [
+    { label: 'Income', path: '/reports?tab=giving', tabs: ['giving', 'offerings'] },
+    { label: 'Expense', path: '/reports?tab=expense', tabs: ['expense'] },
+    { label: 'Others', path: '/reports?tab=members', tabs: ['members', 'groups'] },
+  ],
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getInitials(name: string) {
@@ -134,15 +149,22 @@ export function Sidebar() {
 
   const dropdownRef = useRef<HTMLDivElement>(null)
 
-  // Close dropdown on outside click
+  // Close dropdown on outside click or Escape
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setDropdownOpen(false)
       }
     }
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === 'Escape') setDropdownOpen(false)
+    }
     document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside)
+      document.removeEventListener('keydown', handleEscape)
+    }
   }, [])
 
   // Org name — fetched live and refreshed on save from GeneralTab
@@ -535,6 +557,23 @@ export function Sidebar() {
             )
           }
 
+          const pages = SECTION_PAGES[item.path]
+          if (pages) {
+            return (
+              <SidebarSection
+                key={item.path}
+                label={item.label}
+                path={item.path}
+                icon={item.icon}
+                // A finance officer has no member or group reports.
+                pages={pages.filter(page => !(user?.role === 'finance_officer' && page.label === 'Others'))}
+                iconOnly={iconOnly}
+                isMobile={isMobile}
+                closeMobile={closeMobile}
+              />
+            )
+          }
+
           return (
             <Link
               key={item.path}
@@ -619,19 +658,31 @@ export function Sidebar() {
           onMouseEnter={() => setUserCardHovered(true)}
           onMouseLeave={() => setUserCardHovered(false)}
         >
-          {/* Card surface */}
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: iconOnly ? 'center' : 'flex-start',
-            gap: iconOnly ? 0 : 10,
-            background: userCardHovered || dropdownOpen
-              ? 'rgba(255,255,255,0.09)'
-              : 'rgba(255,255,255,0.06)',
-            borderRadius: 8,
-            padding: iconOnly ? '8px 6px' : '8px 8px',
-            transition: 'background 0.15s',
-          }}>
+          {/* Card surface — the whole card opens the menu, open or minimized */}
+          <button
+            type="button"
+            aria-label="Your account"
+            aria-haspopup="menu"
+            aria-expanded={dropdownOpen}
+            title={iconOnly && !dropdownOpen ? user?.full_name ?? undefined : undefined}
+            onClick={() => setDropdownOpen(v => !v)}
+            style={{
+              width: '100%',
+              border: 'none',
+              textAlign: 'left',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: iconOnly ? 'center' : 'flex-start',
+              gap: iconOnly ? 0 : 10,
+              background: userCardHovered || dropdownOpen
+                ? 'rgba(255,255,255,0.09)'
+                : 'rgba(255,255,255,0.06)',
+              borderRadius: 8,
+              padding: iconOnly ? '8px 6px' : '8px 8px',
+              transition: 'background 0.15s',
+            }}
+          >
             {/* Avatar */}
             <div style={{
               width: 32,
@@ -689,47 +740,43 @@ export function Sidebar() {
               </div>
             )}
 
-            {/* Three-dot button — hover only */}
+            {/* Three dots — a hint that the card opens. A phone has no hover, so it always shows there. */}
             {!iconOnly && (
-            <button
-              onClick={() => setDropdownOpen(v => !v)}
-              style={{
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
+              <span style={{
                 color: 'rgba(255,255,255,0.5)',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
                 padding: 4,
-                borderRadius: 4,
                 flexShrink: 0,
-                opacity: userCardHovered || dropdownOpen ? 1 : 0,
-                transition: 'opacity 0.15s, background 0.1s',
-              }}
-              onMouseEnter={e => (e.currentTarget.style.background = 'rgba(255,255,255,0.1)')}
-              onMouseLeave={e => (e.currentTarget.style.background = 'none')}
-              aria-label="User menu"
-            >
-              <DotsIcon />
-            </button>
+                opacity: isMobile || userCardHovered || dropdownOpen ? 1 : 0,
+                transition: 'opacity 0.15s',
+              }}>
+                <DotsIcon />
+              </span>
             )}
-          </div>
+          </button>
 
           {/* Dropdown */}
           {dropdownOpen && (
-            <div style={{
-              position: 'absolute',
-              bottom: 'calc(100% + 6px)',
-              left: 0,
-              right: 0,
+            <div role="menu" style={{
+              // Minimized, there is no room above the icon, so it comes out beside it.
+              ...(iconOnly
+                ? { position: 'fixed', left: 62, bottom: 8, width: 200 }
+                : { position: 'absolute', bottom: 'calc(100% + 6px)', left: 0, right: 0 }),
               background: 'var(--dm-bg-card)',
               borderRadius: 8,
               border: '0.5px solid var(--dm-border-soft)',
               boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
               overflow: 'hidden',
             }}>
+              {iconOnly && (
+                <div style={{ padding: '10px 14px', borderBottom: '0.5px solid var(--dm-border)', fontFamily: "'IBM Plex Sans', system-ui, sans-serif" }}>
+                  <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--dm-text-ink)', overflowWrap: 'anywhere' }}>{user?.full_name ?? 'User'}</div>
+                  <div style={{ marginTop: 2, fontSize: 11.5, color: 'var(--dm-text-muted)' }}>{subtitle}</div>
+                </div>
+              )}
               <button
+                type="button"
+                role="menuitem"
                 onClick={handleSignOut}
                 style={{
                   display: 'flex',

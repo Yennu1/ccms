@@ -349,9 +349,11 @@ export function MemberEditPage() {
       const { error: upErr } = await supabase.storage.from('member-photos').upload(path, file, { upsert: true })
       if (upErr) throw upErr
       const { data: { publicUrl } } = supabase.storage.from('member-photos').getPublicUrl(path)
-      const { error: dbErr } = await supabase.from('members').update({ photo_url: publicUrl }).eq('id', member.id)
+      // A new photo keeps the same file name, so the address changes to stop browsers showing the old one.
+      const newUrl = `${publicUrl}?v=${Date.now()}`
+      const { error: dbErr } = await supabase.from('members').update({ photo_url: newUrl }).eq('id', member.id)
       if (dbErr) throw dbErr
-      setPhotoUrl(publicUrl + '?t=' + Date.now())
+      setPhotoUrl(newUrl)
       toast.success('Photo updated')
     } catch {
       toast.error('Failed to upload photo')
