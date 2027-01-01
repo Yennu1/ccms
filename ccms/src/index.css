@@ -179,6 +179,21 @@
 
 /* ── Print: hide the page. The gift receipt makes itself visible ───────────── */
 
+.activity-row:hover { background: var(--dm-bg-subtle); }
+
+/* Sidebar sections with pages beneath them */
+.sb-row, .sb-page { color: rgba(255,255,255,0.6); transition: background 0.12s ease, color 0.12s ease; }
+.sb-row:hover, .sb-page:hover { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.9); }
+.sb-page, .sb-fly-page { display: flex; align-items: center; border-radius: 6px; padding: 0 10px; font-family: 'IBM Plex Sans', system-ui, sans-serif; font-size: 13px; text-decoration: none; }
+.sb-page { height: 32px; }
+.sb-page[aria-current] { background: rgba(79,107,237,0.25); color: #fff; font-weight: 500; }
+.sb-arrow { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; display: grid; place-items: center; border: none; border-radius: 6px; background: none; color: rgba(255,255,255,0.5); cursor: pointer; }
+.sb-arrow:hover { background: rgba(255,255,255,0.1); color: #fff; }
+.sb-flyout { position: fixed; left: 62px; width: 184px; padding: 6px; border-radius: 10px; background: var(--dm-bg-card); border: 0.5px solid var(--dm-border); box-shadow: 0 8px 28px rgba(15,21,43,0.18); }
+.sb-fly-page { height: 36px; color: var(--dm-text-body); }
+.sb-fly-page:hover { background: var(--dm-bg-muted); }
+.sb-fly-page[aria-current] { background: var(--avatar-1-bg); color: var(--avatar-1-fg); font-weight: 600; }
+
 /* Form pages: the form on the left and its preview on the right, stacked on a phone. */
 .form-with-preview { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
 .form-preview { position: sticky; top: 24px; }

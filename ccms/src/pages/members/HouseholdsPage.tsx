@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
+import { MemberAvatar } from '../../components/MemberAvatar'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSidebar } from '../../contexts/SidebarContext'
 
@@ -10,6 +11,7 @@ interface HouseholdMember {
   id: string
   first_name: string
   last_name: string
+  photo_url: string | null
 }
 
 interface Household {
@@ -82,22 +84,6 @@ function ChevronIcon({ dir }: { dir: 'left' | 'right' }) {
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
-
-function Avatar({ firstName, lastName }: { firstName: string; lastName: string }) {
-  const initials = `${firstName[0] ?? ''}${lastName[0] ?? ''}`.toUpperCase()
-  return (
-    <div style={{
-      width: 30, height: 30, borderRadius: '50%',
-      background: 'var(--dm-bg-tint)', color: '#4F6BED',
-      fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-      fontWeight: 600, fontSize: 11,
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      flexShrink: 0,
-    }}>
-      {initials}
-    </div>
-  )
-}
 
 function SkeletonRow() {
   const pulse: React.CSSProperties = {
@@ -202,7 +188,7 @@ export function HouseholdsPage() {
           *,
           branches(id, name),
           head_member:members!households_head_member_id_fkey(
-            id, first_name, last_name
+            id, first_name, last_name, photo_url
           )
         `)
         .eq('org_id', user.org_id)
@@ -489,9 +475,11 @@ export function HouseholdsPage() {
                   <td style={{ padding: '0 16px' }}>
                     {household.head_member ? (
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <Avatar
+                        <MemberAvatar
                           firstName={household.head_member.first_name}
                           lastName={household.head_member.last_name}
+                          photoUrl={household.head_member.photo_url}
+                          size={30}
                         />
                         <span style={{
                           fontFamily: "'IBM Plex Sans', system-ui, sans-serif",

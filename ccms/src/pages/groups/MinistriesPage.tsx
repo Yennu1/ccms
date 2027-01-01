@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
+import { MemberAvatar } from '../../components/MemberAvatar'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSidebar } from '../../contexts/SidebarContext'
 
@@ -22,29 +23,12 @@ interface Ministry {
   leader_id: string | null
   created_at: string
   branches: { id: string; name: string } | null
-  leader: { id: string; first_name: string; last_name: string; member_number: string | null } | null
+  leader: { id: string; first_name: string; last_name: string; member_number: string | null; photo_url: string | null } | null
   groups: { id: string }[]
   group_memberships: { id: string }[]
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const AVATAR_PALETTE = [
-  { bg: '#E8ECF9', color: '#4F6BED' },
-  { bg: '#DCFCE7', color: '#15803D' },
-  { bg: '#FEF3C7', color: '#B45309' },
-  { bg: '#FCE7F3', color: '#BE185D' },
-  { bg: '#EEF2FF', color: '#4338CA' },
-  { bg: '#FFF7ED', color: '#C2410C' },
-  { bg: '#F0FDFA', color: '#0F766E' },
-  { bg: '#F5F3FF', color: '#7C3AED' },
-]
-
-function avatarColor(name: string) {
-  let h = 0
-  for (let i = 0; i < name.length; i++) h = name.charCodeAt(i) + ((h << 5) - h)
-  return AVATAR_PALETTE[Math.abs(h) % AVATAR_PALETTE.length]
-}
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 
@@ -66,22 +50,12 @@ function OrgWideIcon() {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function StatCard({ label, value, sub, accent }: { label: string; value: string | number; sub?: string; accent: string }) {
+function StatCard({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return (
     <div style={{ background: 'var(--dm-bg-card)', border: '1px solid var(--dm-border-soft)', borderRadius: 16, padding: '18px 20px', boxShadow: '0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04)', position: 'relative' }}>
       <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--dm-text-secondary)', marginBottom: 6 }}>{label}</div>
       <div style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", fontWeight: 700, fontSize: 28, letterSpacing: '-0.02em', color: 'var(--dm-text-ink)', lineHeight: 1.1 }}>{value}</div>
       {sub && <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: '#9CA3AF', marginTop: 4 }}>{sub}</div>}
-      <div style={{ position: 'absolute', top: 16, right: 16, width: 8, height: 8, borderRadius: '50%', background: accent }} />
-    </div>
-  )
-}
-
-function Avatar({ firstName, lastName, size = 36 }: { firstName: string; lastName: string; size?: number }) {
-  const { bg, color } = avatarColor(firstName + lastName)
-  return (
-    <div style={{ width: size, height: size, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: size * 0.33, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-      {firstName[0]?.toUpperCase()}{lastName[0]?.toUpperCase()}
     </div>
   )
 }
@@ -131,7 +105,7 @@ const canManage = user?.role === 'super_admin' || user?.role === 'admin'
       .select(`
         *,
         branches(id, name),
-        leader:members!ministries_leader_id_fkey(id, first_name, last_name, member_number),
+        leader:members!ministries_leader_id_fkey(id, first_name, last_name, member_number, photo_url),
         groups(id),
         group_memberships:groups!groups_ministry_id_fkey(
           id,
@@ -241,10 +215,10 @@ const canManage = user?.role === 'super_admin' || user?.role === 'admin'
 
       {/* Stat Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : isTablet ? '1fr 1fr' : 'repeat(4, 1fr)', gap: 14, marginBottom: 22 }}>
-        <StatCard label="Total Ministries" value={loading ? '—' : ministries.length} sub="active ministries" accent="#4F6BED" />
-        <StatCard label="Total Groups" value={loading ? '—' : totalGroups} sub="across all ministries" accent="#8B5CF6" />
-        <StatCard label="Total Members" value={loading ? '—' : totalMembers} sub="across all groups" accent="#22C55E" />
-        <StatCard label="Most Active" value={loading ? '—' : (mostActive?.name ?? '—')} sub="by member count" accent="#C8964A" />
+        <StatCard label="Total Ministries" value={loading ? '—' : ministries.length} sub="active ministries" />
+        <StatCard label="Total Groups" value={loading ? '—' : totalGroups} sub="across all ministries" />
+        <StatCard label="Total Members" value={loading ? '—' : totalMembers} sub="across all groups" />
+        <StatCard label="Most Active" value={loading ? '—' : (mostActive?.name ?? '—')} sub="by member count" />
       </div>
 
       {/* Tabs */}
@@ -346,7 +320,7 @@ const canManage = user?.role === 'super_admin' || user?.role === 'admin'
                 {/* Leader */}
                 {leader && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-                    <Avatar firstName={leader.first_name} lastName={leader.last_name} size={28} />
+                    <MemberAvatar firstName={leader.first_name} lastName={leader.last_name} photoUrl={leader.photo_url} size={28} />
                     <div>
                       <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 500, fontSize: 12.5, color: 'var(--dm-text-body)' }}>{leader.first_name} {leader.last_name}</div>
                       <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 11, color: '#9CA3AF' }}>Ministry Leader</div>

@@ -67,6 +67,7 @@ interface RelatedMember {
   last_name: string
   member_number: string | null
   membership_status: string
+  photo_url: string | null
 }
 
 interface Relationship {
@@ -80,6 +81,7 @@ interface MemberOption {
   first_name: string
   last_name: string
   member_number: string | null
+  photo_url: string | null
 }
 
 interface Member {
@@ -118,17 +120,6 @@ const STATUS_STYLES: Record<MemberStatus, { bg: string; color: string; dot: stri
   deceased:    { bg: '#FEE2E2', color: '#991B1B', dot: '#F87171', label: 'Deceased' },
 }
 
-const AVATAR_PALETTE = [
-  { bg: '#E8ECF9', color: '#4F6BED' },
-  { bg: '#DCFCE7', color: '#15803D' },
-  { bg: '#FEF3C7', color: '#B45309' },
-  { bg: '#FCE7F3', color: '#BE185D' },
-  { bg: '#EEF2FF', color: '#4338CA' },
-  { bg: '#FFF7ED', color: '#C2410C' },
-  { bg: '#F0FDFA', color: '#0F766E' },
-  { bg: '#F5F3FF', color: '#7C3AED' },
-]
-
 const RELATIONSHIP_STYLES: Record<RelationshipType, { bg: string; color: string; label: string }> = {
   spouse:  { bg: '#FEE2E2', color: '#991B1B',  label: 'Spouse'  },
   parent:  { bg: '#EEF2FF', color: '#4338CA',  label: 'Parent'  },
@@ -161,15 +152,6 @@ const cardHeaderStyle: React.CSSProperties = {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function getAvatarColor(firstName: string, lastName: string): { bg: string; color: string } {
-  const str = (firstName + lastName).toLowerCase()
-  let hash = 0
-  for (let i = 0; i < str.length; i++) {
-    hash = str.charCodeAt(i) + ((hash << 5) - hash)
-  }
-  return AVATAR_PALETTE[Math.abs(hash) % AVATAR_PALETTE.length]
-}
 
 function formatDate(dateStr: string | null): string {
   if (!dateStr) return '—'
@@ -265,23 +247,6 @@ function RelationshipBadge({ type }: { type: RelationshipType }) {
     }}>
       {s.label}
     </span>
-  )
-}
-
-function MiniAvatar({ firstName, lastName }: { firstName: string; lastName: string }) {
-  const initials = `${firstName[0] ?? ''}${lastName[0] ?? ''}`.toUpperCase()
-  const { bg, color } = getAvatarColor(firstName, lastName)
-  return (
-    <div style={{
-      width: 32, height: 32, borderRadius: '50%',
-      background: bg, color,
-      fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-      fontWeight: 600, fontSize: 11,
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      flexShrink: 0,
-    }}>
-      {initials}
-    </div>
   )
 }
 
@@ -426,7 +391,7 @@ function AddRelationshipModal({
   useEffect(() => {
     supabase
       .from('members')
-      .select('id, first_name, last_name, member_number')
+      .select('id, first_name, last_name, member_number, photo_url')
       .eq('org_id', orgId)
       .neq('id', memberId)
       .order('first_name')
@@ -590,16 +555,7 @@ function AddRelationshipModal({
                       onMouseEnter={e => (e.currentTarget.style.background = 'var(--dm-bg-muted)')}
                       onMouseLeave={e => (e.currentTarget.style.background = m.id === selectedId ? '#F0F2FE' : 'none')}
                     >
-                      <div style={{
-                        width: 26, height: 26, borderRadius: '50%',
-                        background: '#E8ECF9', color: '#4F6BED',
-                        fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                        fontWeight: 600, fontSize: 10,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        flexShrink: 0,
-                      }}>
-                        {m.first_name[0]}{m.last_name[0]}
-                      </div>
+                      <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={26} />
                       <div>
                         <div style={{
                           fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
@@ -1395,7 +1351,7 @@ export function MemberProfilePage() {
         id,
         relationship_type,
         related_member:members!member_relationships_related_member_id_fkey(
-          id, first_name, last_name, member_number, membership_status
+          id, first_name, last_name, member_number, membership_status, photo_url
         )
       `)
       .eq('member_id', id)
@@ -1464,9 +1420,11 @@ export function MemberProfilePage() {
       const { error: upErr } = await supabase.storage.from('member-photos').upload(path, file, { upsert: true })
       if (upErr) throw upErr
       const { data: { publicUrl } } = supabase.storage.from('member-photos').getPublicUrl(path)
-      const { error: dbErr } = await supabase.from('members').update({ photo_url: publicUrl }).eq('id', member.id)
+      // A new photo keeps the same file name, so the address changes to stop browsers showing the old one.
+      const newUrl = `${publicUrl}?v=${Date.now()}`
+      const { error: dbErr } = await supabase.from('members').update({ photo_url: newUrl }).eq('id', member.id)
       if (dbErr) throw dbErr
-      setPhotoUrl(publicUrl + '?t=' + Date.now())
+      setPhotoUrl(newUrl)
       toast.success('Photo updated')
     } catch {
       toast.error('Failed to upload photo')
@@ -2001,7 +1959,7 @@ export function MemberProfilePage() {
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                        <MiniAvatar firstName={rm.first_name} lastName={rm.last_name} />
+                        <MemberAvatar firstName={rm.first_name} lastName={rm.last_name} photoUrl={rm.photo_url} size={32} />
                         <div style={{ minWidth: 0 }}>
                           <button
                             onClick={() => navigate(`/members/${rm.id}`)}

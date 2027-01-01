@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { PhotoCropModal } from '../../components/PhotoCropModal'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
+import { MemberAvatar } from '../../components/MemberAvatar'
 import { useAuth } from '../../contexts/AuthContext'
 import { useSettings } from '../../contexts/SettingsContext'
 import { useSidebar } from '../../contexts/SidebarContext'
@@ -30,7 +31,7 @@ interface UserRoleEntry {
   role: 'super_admin' | 'admin' | 'finance_officer' | 'group_leader'
   branch_id: string | null
   is_active: boolean
-  profile: { full_name: string; email: string } | null
+  profile: { full_name: string; email: string; photo_url: string | null } | null
   branch: { name: string } | null
 }
 
@@ -912,7 +913,7 @@ function AccessControlTab({ orgId }: { orgId: string }) {
     const [rolesRes, branchesRes] = await Promise.all([
       supabase
         .from('user_roles')
-        .select('id, user_id, role, branch_id, is_active, profile:profiles!user_roles_user_id_fkey(full_name, email), branch:branches!user_roles_branch_id_fkey(name)')
+        .select('id, user_id, role, branch_id, is_active, profile:profiles!user_roles_user_id_fkey(full_name, email, photo_url), branch:branches!user_roles_branch_id_fkey(name)')
         .eq('org_id', orgId)
         .order('role'),
       supabase
@@ -1076,7 +1077,7 @@ function AccessControlTab({ orgId }: { orgId: string }) {
 
           {userRoles.map((entry, idx) => {
             const name = entry.profile?.full_name || entry.profile?.email || 'Unknown'
-            const { bg, color } = avatarColor(name)
+            const [first = '?', last = ''] = name.trim().split(/\s+/)
             return (
               <div
                 key={entry.id}
@@ -1085,9 +1086,7 @@ function AccessControlTab({ orgId }: { orgId: string }) {
               >
                 {/* User */}
                 <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                  <div style={{ width: 32, height: 32, borderRadius: '50%', background: bg, color, fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 11, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    {initialsOf(name)}
-                  </div>
+                  <MemberAvatar firstName={first} lastName={last} photoUrl={entry.profile?.photo_url} size={32} />
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontWeight: 600, fontSize: 13, color: 'var(--dm-text-ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.profile?.full_name || '—'}</div>
                     <div style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif", fontSize: 12, color: 'var(--dm-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.profile?.email || ''}</div>

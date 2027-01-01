@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
+import { MemberAvatar } from '../../components/MemberAvatar'
 import { FormSaveBar } from '../../components/FormSaveBar'
 import { useAuth } from '../../contexts/AuthContext'
 
@@ -28,6 +29,7 @@ interface MemberOption {
   first_name: string
   last_name: string
   member_number: string | null
+  photo_url: string | null
 }
 
 // ─── Icons ─────────────────────────────────────────────────────────────────────
@@ -222,16 +224,7 @@ function MemberSearchSelect({
                 onMouseEnter={e => (e.currentTarget.style.background = 'var(--dm-bg-muted)')}
                 onMouseLeave={e => (e.currentTarget.style.background = m.id === value ? 'var(--dm-bg-tint)' : 'none')}
               >
-                <div style={{
-                  width: 26, height: 26, borderRadius: '50%',
-                  background: 'var(--dm-bg-tint)', color: '#4F6BED',
-                  fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                  fontWeight: 600, fontSize: 10,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  flexShrink: 0,
-                }}>
-                  {m.first_name[0]}{m.last_name[0]}
-                </div>
+                <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={26} />
                 <div>
                   <div style={{
                     fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
@@ -293,7 +286,7 @@ export function HouseholdNewPage() {
 
     supabase
       .from('members')
-      .select('id, first_name, last_name, member_number')
+      .select('id, first_name, last_name, member_number, photo_url')
       .eq('org_id', user.org_id)
       .eq('membership_status', 'active')
       .order('first_name')

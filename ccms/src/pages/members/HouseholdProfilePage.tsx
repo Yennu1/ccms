@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { supabase } from '../../lib/supabase'
+import { MemberAvatar } from '../../components/MemberAvatar'
 import { useAuth } from '../../contexts/AuthContext'
 import { format } from 'date-fns'
 
@@ -15,6 +16,7 @@ interface HouseholdMember {
   last_name: string
   member_number: string | null
   membership_status: MemberStatus
+  photo_url: string | null
 }
 
 interface Household {
@@ -25,7 +27,7 @@ interface Household {
   notes: string | null
   created_at: string
   branches: { id: string; name: string } | null
-  head_member: { id: string; first_name: string; last_name: string; member_number: string | null } | null
+  head_member: { id: string; first_name: string; last_name: string; member_number: string | null; photo_url: string | null } | null
   members: HouseholdMember[] | null
 }
 
@@ -34,6 +36,7 @@ interface MemberOption {
   first_name: string
   last_name: string
   member_number: string | null
+  photo_url: string | null
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -106,22 +109,6 @@ function ChevronDownIcon() {
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
-
-function Avatar({ firstName, lastName, size = 36 }: { firstName: string; lastName: string; size?: number }) {
-  const initials = `${firstName[0] ?? ''}${lastName[0] ?? ''}`.toUpperCase()
-  return (
-    <div style={{
-      width: size, height: size, borderRadius: '50%',
-      background: 'var(--dm-bg-tint)', color: '#4F6BED',
-      fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-      fontWeight: 600, fontSize: Math.floor(size * 0.34),
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      flexShrink: 0,
-    }}>
-      {initials}
-    </div>
-  )
-}
 
 function StatusBadge({ status }: { status: string | undefined }) {
   const s = STATUS_STYLES[status?.toLowerCase() as MemberStatus]
@@ -361,16 +348,7 @@ function MemberSearchSelect({
                 onMouseEnter={e => (e.currentTarget.style.background = 'var(--dm-bg-muted)')}
                 onMouseLeave={e => (e.currentTarget.style.background = m.id === value ? 'var(--dm-bg-tint)' : 'none')}
               >
-                <div style={{
-                  width: 26, height: 26, borderRadius: '50%',
-                  background: 'var(--dm-bg-tint)', color: '#4F6BED',
-                  fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
-                  fontWeight: 600, fontSize: 10,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  flexShrink: 0,
-                }}>
-                  {m.first_name[0]}{m.last_name[0]}
-                </div>
+                <MemberAvatar firstName={m.first_name} lastName={m.last_name} photoUrl={m.photo_url} size={26} />
                 <div>
                   <div style={{
                     fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
@@ -419,7 +397,7 @@ function AddMemberModal({
   useEffect(() => {
     supabase
       .from('members')
-      .select('id, first_name, last_name, member_number')
+      .select('id, first_name, last_name, member_number, photo_url')
       .eq('org_id', orgId)
       .eq('membership_status', 'active')
       .is('household_id', null)
@@ -556,6 +534,7 @@ function AssignHeadModal({
     first_name: m.first_name,
     last_name: m.last_name,
     member_number: m.member_number,
+    photo_url: m.photo_url,
   }))
   const [selectedId, setSelectedId] = useState(household.head_member?.id ?? '')
   const [saving, setSaving] = useState(false)
@@ -684,7 +663,7 @@ export function HouseholdProfilePage() {
         *,
         branches(id, name),
         head_member:members!households_head_member_id_fkey(
-          id, first_name, last_name, member_number
+          id, first_name, last_name, member_number, photo_url
         )
       `)
       .eq('id', id)
@@ -698,7 +677,7 @@ export function HouseholdProfilePage() {
 
     const { data: householdMembers } = await supabase
       .from('members')
-      .select('id, first_name, last_name, member_number, membership_status')
+      .select('id, first_name, last_name, member_number, membership_status, photo_url')
       .eq('household_id', id)
       .eq('org_id', user.org_id)
 
@@ -882,7 +861,7 @@ export function HouseholdProfilePage() {
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                      <Avatar firstName={member.first_name} lastName={member.last_name} />
+                      <MemberAvatar firstName={member.first_name} lastName={member.last_name} photoUrl={member.photo_url} size={36} />
                       <div>
                         <div style={{
                           fontFamily: "'IBM Plex Sans', system-ui, sans-serif",
@@ -991,9 +970,10 @@ export function HouseholdProfilePage() {
 
             {household.head_member ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <Avatar
+                <MemberAvatar
                   firstName={household.head_member.first_name}
                   lastName={household.head_member.last_name}
+                  photoUrl={household.head_member.photo_url}
                   size={40}
                 />
                 <div>
